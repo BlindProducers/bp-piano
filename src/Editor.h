@@ -26,9 +26,9 @@ struct Section {
 inline constexpr Section sections[] = {
     {Page::Piano, 2, u"Tone", 6, {Model, Touch, Felt, Duration, Damping, Coupling}},
     {Page::Piano, 10, u"Voicing", 5, {Unison, Lid, FeltLayer, Wear, Soundboard}},
-    {Page::Piano, 4, u"Tuning", 3, {Tune, Stretch, Stiffness}},
+    {Page::Piano, 4, u"Tuning", 4, {Tune, Stretch, Stiffness, WideTuning}},
     {Page::Piano, 5, u"Pedals", 3, {Sustain, Sostenuto, Soft}},
-    {Page::Piano, 13, u"Strike", 2, {Impact, Repeat}},
+    {Page::Piano, 13, u"Strike", 3, {Impact, Repeat, CloseAction}},
     {Page::Piano,
      11,
      u"Action",
@@ -52,7 +52,7 @@ inline constexpr Section sections[] = {
     {Page::Tape, 7, u"Motion", 5, {Wow, WowRate, Flutter, FlutterRate, Irregularity}},
     {Page::Tape, 18, u"Condition", 4, {Cassette, TapeAge, DropoutDepth, DropoutDensity}},
     {Page::Tape, 19, u"Playback", 3, {TapeNoise, TapeTone, TapeMix}},
-    {Page::Tape, 8, u"Noise", 3, {Hiss, HissTone, NoiseCut}},
+    {Page::Tape, 8, u"Noise", 4, {Hiss, HissTone, NoiseCut, Follow}},
     {Page::Tape, 9, u"Crackle", 4, {Crackle, Density, CrackleTone, PopSize}}};
 constexpr int sectionFor(int control) {
     for (int i = 0; i < int(std::size(sections)); ++i)
@@ -102,7 +102,8 @@ struct Parameters {
     }
 };
 struct State {
-    std::uint32_t version = 10;
+    static constexpr std::uint32_t currentVersion = 13;
+    std::uint32_t version = currentVersion;
     float values[Sustain]{};
     float additional[Count - Wow]{};
     std::uint32_t page = 0;
@@ -114,6 +115,10 @@ struct State {
             values[i] = params.values[i];
         for (int i = Wow; i < Count; ++i)
             additional[i - Wow] = params.values[i];
+    }
+    void restoreNoiseFollow() {
+        if (version < 13)
+            additional[Follow - Wow] = 1.f;
     }
     bool valid() const {
         auto invalid = [](float v) { return !std::isfinite(v) || v < 0 || v > 1; };

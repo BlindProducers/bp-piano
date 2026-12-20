@@ -16,9 +16,11 @@ midi = "".join(f"{round(t * 48000)} {c} {k} {v:.5f}\n" for t, c, k, v in score)
 presets = {}
 for path in Path("presets").glob("*.bppreset"):
     header, *rows = path.read_text().splitlines()
-    assert header == "BP Piano 1"
+    end = {"BP Piano 1": 92, "BP Piano 2": 93, "BP Piano 3": 94, "BP Piano 4": 95}[header]
     values = {int(i): float(v) for i, v in (row.split() for row in rows)}
-    assert len(rows) == len(values) == 89 and set(values) == set(range(92)) - {13, 14, 15}
+    assert len(rows) == len(values) == end - 3 and set(values) == set(range(end)) - {13, 14, 15}
+    for i in range(end, 95):
+        values[i] = 1.0 if i == 94 else 0.0
     key = np.array([values[i] for i in sorted(values)], dtype="<f4").tobytes()
     presets[key] = path.stem
 

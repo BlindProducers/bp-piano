@@ -12,12 +12,13 @@ using namespace juce;
 using Sound = std::array<float, Count>;
 constexpr bool saved(int id) { return id < Sustain || id > Soft; }
 
-// Version 1 stores normalized VST3 values. The IDs are independent of editor order.
-static_assert(Count == 92 && Sustain == 13 && Soft == 15 && ReverseHigh == 91);
+// Presets store normalized VST3 values. The IDs are independent of editor order.
+static_assert(Count == 95 && Sustain == 13 && Soft == 15 && WideTuning == 92 && CloseAction == 93 &&
+              Follow == 94);
 inline std::string encode(const Sound &sound) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << "BP Piano 1\n" << std::setprecision(std::numeric_limits<float>::max_digits10);
+    out << "BP Piano 4\n" << std::setprecision(std::numeric_limits<float>::max_digits10);
     for (int i = 0; i < Count; ++i)
         if (saved(i))
             out << i << ' ' << sound[i] << '\n';
@@ -32,15 +33,21 @@ inline Result decode(const std::string &bytes, Sound &sound) {
     if (header.ends_with('\r'))
         header.pop_back();
     auto invalid = Result::fail("Invalid preset");
-    if (header != "BP Piano 1")
+    const int end = header == "BP Piano 1"   ? WideTuning
+                    : header == "BP Piano 2" ? CloseAction
+                    : header == "BP Piano 3" ? Follow
+                    : header == "BP Piano 4" ? Count
+                                             : 0;
+    if (!end)
         return header.starts_with("BP Piano ") ? Result::fail("Unsupported preset version") : invalid;
     Sound next{};
+    next[Follow] = 1.f; // Older presets always followed the signal.
     std::bitset<Count> seen;
     while ((input >> std::ws) && !input.eof()) {
         int id;
         double v;
         if (!(input >> id) || !std::isspace(input.peek()) || !(input >> v) ||
-            (!input.eof() && !std::isspace(input.peek())) || id < 0 || id >= Count || !saved(id) ||
+            (!input.eof() && !std::isspace(input.peek())) || id < 0 || id >= end || !saved(id) ||
             seen.test(id) || !std::isfinite(v) || v < 0 || v > 1)
             return invalid;
         if (choices(id)) {
@@ -51,7 +58,7 @@ inline Result decode(const std::string &bytes, Sound &sound) {
         next[id] = float(v);
         seen.set(id);
     }
-    if (seen.count() != Count - 3)
+    if (int(seen.count()) != end - 3)
         return invalid;
     sound = next;
     return Result::ok();

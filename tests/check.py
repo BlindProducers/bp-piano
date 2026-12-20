@@ -75,7 +75,7 @@ def test():
     onset_events = dry + [(0, 1, 60, 127)]
     strike = run([(0, 3, 0, 0)] + onset_events, 0.01)
     np.testing.assert_allclose(
-        run(onset_events, 0.01), strike * 10 ** (-5 / 20), atol=1e-6
+        run(onset_events, 0.01), strike * 10 ** (2 / 20), atol=1e-6
     )
     edge = np.diff(strike[96:240], n=2, axis=0)
     onset = 20 * np.log10([level(strike[:96]), level(edge)])
@@ -131,11 +131,34 @@ def test():
     e, f = tap(88), tap(89)
     assert abs(e[0] - f[0]) < 2 and abs(e[1] - f[1]) < 0.35
     assert 0.5 < min(e[1], f[1]) and max(e[1], f[1]) < 1.3
-    chord = [(0, 1, key, 127) for key in (36, 43, 48, 52, 55, 60, 64, 67, 72, 76)]
-    assert np.max(abs(run(chord, 0.3))) < 0.84
+    # A full chord at velocity 100 should stay linear. At maximum velocity,
+    # check that peak protection only catches short peaks.
+    keys = (36, 43, 48, 52, 55, 60, 64, 67, 72, 76)
+    assert np.max(abs(run([(0, 1, k, 100) for k in keys], 0.3))) < 0.84
+    hard = run([(0, 1, k, 127) for k in keys], 0.3)
+    assert np.max(abs(hard)) <= 0.991
+    assert np.mean(np.max(abs(hard), axis=1) > 0.84) < 0.04
     bass = dry + [(0, 1, 24, 100)]
     assert level(run(bass, 1) - run([(0, 3, 30, 200)] + bass, 1)) > 0.001
-    print("Treble release, stereo position, chord headroom and bass unison OK")
+    wide = [(0, 3, 92, 1)]
+    np.testing.assert_array_equal(run(bass, 1), run(wide + bass, 1))
+    for control, maximum in [(11, 150), (30, 200)]:
+        played = [(0, 3, control, maximum)] + bass
+        assert level(run(played, 1) - run(wide + played, 1)) > 0.001
+    print("Treble release, stereo position, chord headroom and wide tuning OK")
+    # Isolate key returns. Slow lifts should be silent and identical MIDI
+    # releases should sometimes be quiet even with the sustain pedal down.
+    def returns(speed):
+        e = [(0, 3, 5, 0), (0, 3, 8, 0), (0, 3, 93, 1), (0, 3, 39, 0), (0.05, 3, 13, 100)]
+        for i in range(12):
+            e += [(i * 0.5, 1, 60, 79), (i * 0.5 + 0.35, 2, 60, speed)]
+        x = run(e, 6) - run([(0, 3, 7, 0)] + e, 6)
+        return np.max(abs(x.reshape(12, -1)), axis=1)
+
+    assert not returns(18).any()
+    peaks = returns(64)
+    assert 1 < np.count_nonzero(peaks) < len(peaks)
+    assert np.ptp(peaks[peaks > 0]) > 1e-5
     # Changing the model under sustain must not retrigger or silence the note.
     held_note = dry + [(0, 3, 13, 100)] + notes
     sounds = [run(held_note + [(0, 3, 84, i)], 0.65) for i in range(3)]
@@ -181,6 +204,18 @@ def test():
     print("Delay sync, reverse bar and extended reverb tail OK")
     # Exercise continuous parameters at the midpoint of their range.
     effects = [(0, 3, i, {20: 1.3, 21: 9.5, 26: 410}.get(i, 50)) for i in range(16, 30)]
+    # Surface noise can run without MIDI, including after the piano goes idle.
+    for source in (18, 19, 23):
+        noise = [(0, 3, source, 60)]
+        assert level(run(noise, 1)[12000:]) > 1e-5
+    noise = [(0, 3, 18, 50)]
+    continuous = run(noise, 1)
+    assert np.array_equal(run(noise + [(0, 3, 94, 50)], 1), continuous * 0.5)
+    assert not run(noise + [(0, 3, 94, 100)], 1).any()
+    assert not run([(0, 3, 23, 80), (0, 3, 59, 0)], 1).any()
+    bed = run(noise + dry + notes + [(8, 3, 94, 100)], 9)
+    assert level(bed[7 * 48000:8 * 48000]) > 1e-4 and not bed[-12000:].any()
+    effects.append((0, 3, 94, 100))
     assert not run(effects, 0.25).any()
     voicing = [(0, 3, i, 100 if i == 30 else 50) for i in range(30, 35)]
     voicing += [

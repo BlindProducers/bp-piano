@@ -183,7 +183,7 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
             return stream && stream->read(data, size, &n) == kResultOk && n == size;
         };
         // Older projects only store the controls that existed at the time.
-        if (!read(&s.version, sizeof s.version) || s.version < 1 || s.version > 10 ||
+        if (!read(&s.version, sizeof s.version) || s.version < 1 || s.version > State::currentVersion ||
             !read(s.values, sizeof s.values))
             return kResultFalse;
         int end = s.version == 1   ? Wow
@@ -195,7 +195,10 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
                   : s.version == 7 ? Model
                   : s.version == 8 ? DelaySync
                   : s.version == 9 ? ReverseMix
-                                   : Count;
+                  : s.version == 10 ? WideTuning
+                  : s.version == 11 ? CloseAction
+                  : s.version == 12 ? Follow
+                                    : Count;
         if (end > Wow && !read(s.additional, (end - Wow) * sizeof(float)))
             return kResultFalse;
         for (int i = end; i < Count; ++i) {
@@ -204,6 +207,7 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
         }
         if (s.version >= 6 && (!read(&s.page, sizeof s.page) || s.page >= std::size(pages)))
             return kResultFalse;
+        s.restoreNoiseFollow();
         if (!s.valid())
             return kResultFalse;
         if (s.version == 8) {

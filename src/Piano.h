@@ -96,6 +96,9 @@ enum Control {
     ReverseLength,
     ReverseLow,
     ReverseHigh,
+    WideTuning,
+    CloseAction,
+    Follow,
     Count
 };
 struct Spec {
@@ -103,7 +106,7 @@ struct Spec {
     float low, high, initial;
     double step = 1.;
 };
-inline constexpr Spec controls[] = {{u"Output", u"dB", -36, 12, -5},
+inline constexpr Spec controls[] = {{u"Output", u"dB", -36, 12, 2},
                                     {u"Velocity curve", u"%", 50, 180, 100},
                                     {u"Hammer hardness", u"%", -100, 100, 0},
                                     {u"String decay", u"%", 50, 180, 100},
@@ -194,10 +197,13 @@ inline constexpr Spec controls[] = {{u"Output", u"dB", -36, 12, -5},
                                     {u"Reverse mix", u"%", 0, 100, 0},
                                     {u"Reverse length", u"", 0, 4, 2},
                                     {u"Reverse low cut", u"Hz", 0, 2000, 0, 10},
-                                    {u"Reverse high cut", u"Hz", 500, 20000, 20000, 100}};
+                                    {u"Reverse high cut", u"Hz", 500, 20000, 20000, 100},
+                                    {u"Wide tuning", u"", 0, 1, 0},
+                                    {u"Close action", u"", 0, 1, 0},
+                                    {u"Follow", u"%", 0, 100, 0}};
 enum class Instrument { Grand, Vintage, Felt };
 inline constexpr const char16_t *modelNames[] = {u"Grand", u"Vintage Upright", u"Intimate Felt"};
-constexpr bool toggle(int i) { return i == PingPong; }
+constexpr bool toggle(int i) { return i == PingPong || i == WideTuning || i == CloseAction; }
 constexpr bool popup(int i) { return i == Model || i == VerbType || i == Division || i == DelaySync; }
 inline constexpr const char16_t *syncNames[] = {u"Free", u"Sync"};
 inline constexpr const char16_t *switchNames[] = {u"Off", u"On"};

@@ -180,7 +180,7 @@ class TapeDeck {
     }
     bool enabled() const { return ramp || (colour && now.mix); }
     float mix() const { return now.mix; }
-    void process(float &l, float &r) {
+    void advance() {
         if (ramp) {
             now.approach(target, 1.f / ramp);
             if (--ramp == 0) {
@@ -189,6 +189,9 @@ class TapeDeck {
                     clear();
             }
         }
+    }
+    void process(float &l, float &r) {
+        advance();
         if (!enabled())
             return;
         float peak = std::max(std::abs(l), std::abs(r));
@@ -418,9 +421,10 @@ class SurfaceNoise {
         untilDrift = 0;
         update(p, true);
     }
+    bool audible() const { return gate > 1.e-6f; }
     bool enabled(const float *p, bool tapeOn) {
-        if (!p[Hiss] && !p[Crackle] && (!tapeOn || !p[TapeNoise]) && hiss < 1.e-6f && crackle < 1.e-6f &&
-            tape < 1.e-6f) {
+        if (!p[Hiss] && !p[Crackle] && (!tapeOn || !p[TapeNoise]) &&
+            (!audible() || (hiss < 1.e-6f && crackle < 1.e-6f && tape < 1.e-6f))) {
             if (hiss || crackle || tape)
                 silence();
             return false;
@@ -439,7 +443,13 @@ class SurfaceNoise {
         crackle += smooth * (p[Crackle] * .01f - crackle);
         cut += smooth * (cutTarget - cut);
         envelope = std::max(envelope * release, std::max(std::abs(l), std::abs(r)));
-        gate += smooth * (std::min(1.f, 55 * envelope) - gate);
+        if (envelope < 1.e-20f)
+            envelope = 0;
+        const float follow = p[Follow] * .01f;
+        const float target = (1.f - follow) + follow * std::min(1.f, 55 * envelope);
+        gate += smooth * (target - gate);
+        if (gate < 1.e-20f)
+            gate = 0;
         float a = 0, b = 0;
         if (tape > 1.e-6f) {
             tapeBand.approach(tapeTarget, smooth);

@@ -150,10 +150,24 @@ class InstrumentUnit final : public juce::AudioProcessor {
     }
     void setStateInformation(const void *data, int size) override {
         State state;
-        if (!data || size != sizeof state)
+        if (!data || size < int(sizeof state.version))
             return;
-        std::memcpy(&state, data, sizeof state);
-        if (state.version != 10 || state.page >= std::size(pages) || !state.valid())
+        std::memcpy(&state.version, data, sizeof state.version);
+        if (state.version >= 10 && state.version <= 12) {
+            // The page follows the last parameter present in the saved version.
+            const int end = state.version == 10 ? WideTuning : state.version == 11 ? CloseAction : Follow;
+            const auto prefix = offsetof(State, additional) + (end - Wow) * sizeof(float);
+            if (size != prefix + sizeof state.page)
+                return;
+            std::memcpy(&state, data, prefix);
+            std::memcpy(&state.page, static_cast<const char *>(data) + prefix, sizeof state.page);
+        } else if (state.version == State::currentVersion && size == sizeof state) {
+            std::memcpy(&state, data, sizeof state);
+        } else {
+            return;
+        }
+        state.restoreNoiseFollow();
+        if (state.page >= std::size(pages) || !state.valid())
             return;
         for (int i = 0; i < Sustain; ++i)
             getParameters()[i]->setValueNotifyingHost(state.values[i]);

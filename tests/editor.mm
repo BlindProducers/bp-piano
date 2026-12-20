@@ -274,7 +274,7 @@ int main(int argc, char **argv) {
         CHECK(go(browser[7]) && key(KEY_HOME) && key(KEY_DOWN) && key(KEY_DOWN) && key(KEY_RETURN));
         CHECK([[focused() accessibilityTitle] isEqual:@"Concert Grand"]);
         items = children([focused() accessibilityParent]);
-        CHECK(items.count == 12 && [items.firstObject accessibilityPerformPress]);
+        CHECK(items.count == 13 && [items.firstObject accessibilityPerformPress]);
         waitFor([&] { return focused() == browser[7]; });
         CHECK([value() isEqual:@"Amber Studio"]);
         controller->setParamNormalized(Sustain, .75);
@@ -282,6 +282,7 @@ int main(int argc, char **argv) {
             if (i)
                 CHECK(key(KEY_DOWN));
             CHECK(controller->getParamNormalized(Sustain) == .75);
+            CHECK(controller->getParamNormalized(CloseAction) == ([value() isEqual:@"Salotto"] ? 1 : 0));
             if (argc > 2) {
                 MemoryStream state;
                 CHECK(component->getState(&state) == kResultOk);
@@ -302,6 +303,8 @@ int main(int argc, char **argv) {
         CHECK(controller->getParamNormalized(Model) == 1 && controller->getParamNormalized(DelaySync) == 0);
         controller->setParamNormalized(DelayTime, .25);
         controller->setParamNormalized(Division, 1);
+        controller->setParamNormalized(WideTuning, 1);
+        controller->setParamNormalized(Follow, .375);
         CHECK(command(@"Save", 0) && [[focused() accessibilityTitle] isEqual:@"Preset name"]);
         CHECK(key(KEY_TAB) && [[focused() accessibilityTitle] isEqual:@"Save"]);
         CHECK(key(KEY_TAB) && [[focused() accessibilityTitle] isEqual:@"Cancel"]);
@@ -332,7 +335,11 @@ int main(int argc, char **argv) {
             return focused() == browser[7];
         };
         controller->setParamNormalized(DelayTime, .5);
-        CHECK(reload() && [value() isEqual:title] && controller->getParamNormalized(DelayTime) == .25);
+        controller->setParamNormalized(WideTuning, 0);
+        controller->setParamNormalized(Follow, 0);
+        CHECK(reload() && controller->getParamNormalized(Follow) == .375 &&
+              controller->getParamNormalized(WideTuning) == 1 && [value() isEqual:title] &&
+              controller->getParamNormalized(DelayTime) == .25);
         MemoryStream project;
         CHECK(component->getState(&project) == kResultOk);
         controller->setParamNormalized(DelayTime, .5);
@@ -342,7 +349,7 @@ int main(int argc, char **argv) {
         CHECK(key(KEY_ESCAPE) && go(browser[7]));
         auto original = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
         for (NSString *bad in @[
-                 [original stringByReplacingOccurrencesOfString:@"BP Piano 1" withString:@"BP Piano 2"],
+                 [original stringByReplacingOccurrencesOfString:@"BP Piano 4" withString:@"BP Piano 5"],
                  [original stringByAppendingString:@"0 1\n"], [original substringToIndex:40]
              ]) {
             CHECK([bad writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil]);
@@ -360,6 +367,7 @@ int main(int argc, char **argv) {
         CHECK(go(browser[5]));
         [focused() setAccessibilityValue:@"Amber Studio"];
         CHECK(key(KEY_RETURN) && key(KEY_HOME) && [value() isEqual:@"Amber Studio"]);
+        CHECK(controller->getParamNormalized(WideTuning) == 0);
         controller->setParamNormalized(DelayTime, .1234);
         CHECK(view->removed() == kResultOk);
         CHECK(view->attached((__bridge void *)parent, kPlatformTypeNSView) == kResultOk);

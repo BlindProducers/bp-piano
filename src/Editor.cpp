@@ -27,12 +27,12 @@ struct Layout {
     int x, y, w, h, columns;
 };
 constexpr Layout layout[] = {
-    {0, 0, 268, 330, 1},     {280, 0, 260, 282, 1},   {552, 0, 214, 282, 1},   {778, 0, 214, 282, 1},
-    {0, 342, 268, 132, 1},   {280, 294, 712, 180, 3}, {0, 0, 992, 126, 2},     {0, 138, 992, 336, 2},
+    {0, 0, 268, 300, 1},     {280, 0, 260, 282, 1},   {552, 0, 214, 282, 1},   {778, 0, 214, 282, 1},
+    {0, 312, 268, 162, 1},   {280, 294, 712, 180, 3}, {0, 0, 992, 126, 2},     {0, 138, 992, 336, 2},
     {0, 0, 390, 474, 1},     {402, 0, 590, 184, 1},   {402, 196, 289, 133, 1}, {703, 196, 289, 133, 1},
     {402, 341, 590, 133, 2}, {0, 0, 323, 474, 1},     {335, 0, 322, 474, 1},   {669, 0, 323, 474, 1},
-    {0, 0, 323, 282, 1},     {335, 0, 322, 282, 1},   {669, 0, 323, 282, 1},   {0, 294, 239, 180, 1},
-    {251, 294, 239, 180, 1}, {502, 294, 490, 180, 2}};
+    {0, 0, 323, 254, 1},     {335, 0, 322, 254, 1},   {669, 0, 323, 254, 1},   {0, 266, 239, 208, 1},
+    {251, 266, 239, 208, 1}, {502, 266, 490, 208, 2}};
 static_assert(std::size(layout) == std::size(sections));
 
 struct Group : Component {
@@ -304,8 +304,9 @@ class Editor final : public Group, private Timer {
             double rowHeight = (h - 34.) / per;
             for (int j = 0; j < s.count; ++j) {
                 int slot = j - int(delay && j >= 3), id = s.members[j];
-                int top = 34 + roundToInt(((slot % per) + .5) * rowHeight - 23);
-                addRow(panel, id, j, {(slot / per) * w / columns, top, w / columns, 46});
+                int height = std::min(46, int(rowHeight));
+                int top = 34 + roundToInt(((slot % per) + .5) * rowHeight - .5 * height);
+                addRow(panel, id, j, {(slot / per) * w / columns, top, w / columns, height});
             }
         }
         restored = params.restored.load();

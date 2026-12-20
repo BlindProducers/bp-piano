@@ -29,9 +29,9 @@ On the tab strip, use Left and Right to switch between **Piano**, **Mix**, **FX*
 | --- | --- |
 | Piano → Tone | Model, Velocity curve, Hammer hardness, String decay, Damper release, Sympathetic resonance |
 | Piano → Voicing | Unison detuning, Lid position, Felt layer, Hammer wear, Soundboard resonance |
-| Piano → Tuning | Concert A, Tuning stretch, String stiffness |
+| Piano → Tuning | Concert A, Tuning stretch, String stiffness, Wide tuning |
 | Piano → Pedals | Sustain pedal, Sostenuto pedal, Soft pedal |
-| Piano → Strike | Attack detail, Strike coupling |
+| Piano → Strike | Attack detail, Strike coupling, Close action |
 | Piano → Action | Mechanical noise, Action tone, Cabinet, Key press, Key return, Hammer noise, Damper noise, Pedal down, Pedal up |
 | Mix → Master | Output, Stereo width |
 | Mix → Microphones | Close mic, Player mic, Body mic, Room mic, Mic distance, Mic orientation |
@@ -47,7 +47,7 @@ On the tab strip, use Left and Right to switch between **Piano**, **Mix**, **FX*
 | Tape → Motion | Tape wow, Wow rate, Tape flutter, Flutter rate, Irregularity |
 | Tape → Condition | Cassette, Tape age, Dropout depth, Dropout density |
 | Tape → Playback | Tape noise, Tape tone, Tape mix |
-| Tape → Noise | Vinyl hiss, Hiss tone, Noise low cut |
+| Tape → Noise | Vinyl hiss, Hiss tone, Noise low cut, Follow |
 | Tape → Crackle | Vinyl crackle, Crackle density, Crackle tone, Pop size |
 
 | Slider key | Action |
@@ -65,7 +65,7 @@ Tape speed steps through 3.75, 7.5, 15 and 30 inches per second, including with 
 
 **Library**, **Presets**, **Model**, **Reverb type**, **Delay sync** and **Delay division** are pop-up buttons. Down or Right selects the next item. Up or Left selects the previous item. Home and End go to the first and last items. Page Up and Page Down move by ten items. Press Return, Shift-M or Shift-F10 to open the menu. Space stays available to the host on these controls.
 
-Press Space or Return on **Ping-pong** to switch it on or off.
+Space or Return toggles **Wide tuning**, **Close action** and **Ping-pong**.
 
 Most controls move by 1. Wow rate and Flutter rate move by 0.1 Hz, or 0.01 Hz with Shift. Noise low cut moves by 10 Hz, or 1 Hz with Shift.
 
@@ -75,11 +75,11 @@ For Reverse length, enter 1 bar, 2 beats, 1 beat, 1/8 or 1/16. For numeric slide
 
 The preset browser comes first in the window and in VoiceOver. Its controls are **Preset menu**, **Previous**, the current preset name, **Next**, **Favorite**, **Search**, **Library** and **Presets**.
 
-BP Piano keeps its library in **Documents → BLIND PRODUCERS PLUGINS → BP Piano**. The 12 included sounds go directly in **Factory**. Saved and imported presets go directly in **User**. To restore missing sounds, run the installer again and select **Factory presets**.
+BP Piano keeps its library in **Documents → BLIND PRODUCERS PLUGINS → BP Piano**. The 13 included sounds go directly in **Factory**. Saved and imported presets go directly in **User**. To restore missing sounds, run the installer again and select **Factory presets**.
 
 | Model | Factory presets |
 | --- | --- |
-| Grand | Concert Grand, Amber Studio, Blue Hour, Glass Arpeggios |
+| Grand | Concert Grand, Amber Studio, Blue Hour, Glass Arpeggios, Salotto |
 | Vintage Upright | Walnut Upright, Last Train, Side B, Worn Cassette |
 | Intimate Felt | Quiet Letters, Winter Window, Paper Lanterns, Northern Lights |
 
@@ -111,7 +111,7 @@ BP Piano accepts MIDI notes 21–108 on all channels. All channels share the ped
 | CC66 | Sostenuto | Hold only the notes already down when you press the pedal. |
 | CC67 | Soft | Soften new strikes. |
 
-With sustain down, a soft repeat lets the earlier strike keep ringing. If you lift the pedal while holding the key, both strikes ring until you release the key. Damping eases towards the treble. The top 20 keys ring freely after release. Pedal positions are temporary. Project state stores the other 89 settings.
+With sustain down, a soft repeat lets the earlier strike keep ringing. If you lift the pedal while holding the key, both strikes ring until you release the key. Damping eases towards the treble. The top 20 keys ring freely after release. Pedal positions are temporary. Project state stores all other settings.
 
 ### Piano models
 
@@ -151,11 +151,15 @@ For a soft felt sound, try Felt layer at 90%, Lid position at 40% and Soundboard
 
 ### Tuning
 
+**Wide tuning** increases the effect of Tuning stretch and Unison detuning above 100%. The slider limits stay at 150% and 200% respectively. With Wide tuning on, each maximum has the effect of 350%. For an old upright, try Vintage Upright with Wide tuning on, Tuning stretch at 125% and Unison detuning at 165%.
+
 **Concert A** defaults to 440 Hz. **Tuning stretch** adjusts the bass and treble offsets. **String stiffness** changes the spacing of the overtones. Play a new note to hear changes to the tuning, hammer, attack or string decay.
 
 ### Strike
 
 **Attack detail** sets the short hammer and soundboard resonances at the start of a note. **Strike coupling** lets the motion of a ringing string affect the next strike on that key. At 0%, strikes are independent. At higher values, the timing of the repeat affects its strength. The earlier strike keeps ringing.
+
+**Close action** adds occasional key and damper sounds. Firm strokes can produce a soft knock. A quick lift after holding a note can bring out the key return, especially with sustain down. Slow lifts stay quiet. Nearby releases share one chance to sound. **Salotto** uses this setting.
 
 ### Action
 
@@ -170,7 +174,7 @@ The uprights have built-in key, hammer, damper and cabinet sounds. Their sliders
 
 ### Mix
 
-**Output** sets the level after all effects. New instances start at −5 dB. The updated factory presets also have 12 dB more headroom. Existing projects and user presets keep their saved Output setting. **Stereo width** at 0% sums the output to mono, including the effects.
+**Output** sets the level after all effects. New instances start at +2 dB. The factory presets share the same level adjustment, 5 dB below the original release. Existing projects and user presets keep their saved Output setting. **Stereo width** at 0% sums the output to mono, including the effects.
 
 #### Microphones
 
@@ -240,7 +244,9 @@ For a starting point, set Saturation to 58%, Compression to 36%, Bias to 12% and
 
 #### Noise
 
-**Vinyl hiss** swells slightly once per simulated record revolution. Raise **Hiss tone** for a brighter sound. **Noise low cut** removes low frequencies from vinyl hiss, crackle and tape noise. The noise fades out as the piano falls silent.
+**Vinyl hiss** swells slightly once per simulated record revolution. Raise **Hiss tone** for a brighter sound. **Noise low cut** removes low frequencies from vinyl hiss, crackle and tape noise.
+
+**Follow** controls how tape noise, vinyl hiss and vinyl crackle respond to the piano and its effects. At 0% (the default), they continue between notes while the host processes audio. At 100%, they fade to silence with the sound. At 50%, they fall to half their usual amplitude in quiet passages. Older projects and presets load with Follow at 100%.
 
 #### Crackle
 
@@ -281,13 +287,13 @@ installer/macos.sh
 
 The Mac installer in `dist` contains `build-bp/VST3/Release/BP Piano.vst3`, `build-bp/BPPianoAU_artefacts/Release/AU/BP Piano.component` and the files from `presets`.
 
-On Windows, use Visual Studio 2022 with the C++ desktop tools, CMake and Inno Setup 6.3 or later. Run these commands in PowerShell.
+On Windows, use Visual Studio 2022 with the C++ desktop tools, CMake and Inno Setup 6.3 or later. CMake downloads the Prism 0.18.4 x64 release and verifies its SHA-256 checksum. Run these commands in PowerShell.
 
 ```powershell
 git submodule update --init JUCE
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.2
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.7
 cmake --build build --config Release --target BPPiano
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.2 installer\windows.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.7 installer\windows.iss
 ```
 
 JUCE 8.0.18-security supplies the shared editor, denormal handling and binary embedding for `data/Modes.bin`. The Steinberg VST3 wrapper merges note events and automation points at their sample offsets. CMake fetches SDK 3.8.0 build 66 unless you set `VST3_SDK` to an existing SDK directory.
@@ -295,6 +301,8 @@ JUCE 8.0.18-security supplies the shared editor, denormal handling and binary em
 ### Preset files
 
 Version 1 starts with the line `BP Piano 1`. Each subsequent line contains a decimal VST3 parameter ID and its normalized value from 0 to 1, separated by a space. Each ID from 0 to 91 appears once except for the three pedals, IDs 13–15. The order is independent of the editor layout. The filename supplies the name.
+
+Version 2 starts with `BP Piano 2` and adds ID 92 for Wide tuning. Version 3 starts with `BP Piano 3` and adds ID 93 for Close action. New presets use `BP Piano 4`, which adds ID 94 for Follow. Earlier versions load with Follow at 100% and any missing switches off.
 
 ### Verify the build
 

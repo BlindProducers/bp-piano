@@ -23,6 +23,12 @@ float shortScale(int k, Instrument model) {
         return 1;
     return 1 + (model == Instrument::Felt ? .44f : .76f) * square(bassAmount(k)) + .065f;
 }
+// Keep the host ranges and the 100% reference point fixed. In wide mode
+// both maxima reach the equivalent of 350% on both controls.
+float tuningAmount(const float *p, Control id) {
+    float v = p[id];
+    return p[WideTuning] && v > 100.f ? 100.f + (v - 100.f) * (id == Stretch ? 5.f : 2.5f) : v;
+}
 float stretch(int k, Instrument model) {
     constexpr float cents[] = {-21, -18, -15, -11, -9,  -7, -5, -4, -3,   -2.5, -2, -1.7, -1.3, -1, -.7,
                                -.4, 0,   1.3, 2.7, 4.2, 6,  8,  10, 12.5, 15,   18, 22,   28,   35, 43};
@@ -495,7 +501,26 @@ constexpr ImpactProfile profiles[] = {
      .94f,
      .31f,
      .009f}};
-const ImpactProfile &impactProfile(Motion kind, Instrument model) {
+const ImpactProfile &impactProfile(Motion kind, Instrument model, bool close) {
+    if (close) {
+        // The key bed gives a low knock. The key returning to the rail has a
+        // much shorter contact and excites higher, more heavily damped modes.
+        static constexpr ImpactProfile bed{
+            KeyPress, {145, 327, 790, 1630}, {48, 115, 380, 920}, {.54f, .43f, .26f, .12f},
+            .009f, .18f, .12f, .72f, .0028f};
+        static constexpr ImpactProfile rail{
+            KeyReturn, {257, 707, 1730, 4230}, {149, 515, 970, 1770}, {.59f, .45f, .32f, .18f},
+            .037f, .13f, .05f, .88f, .0026f};
+        static constexpr ImpactProfile stop{
+            DamperNoise, {126, 287, 641, 1210}, {38, 99, 240, 460}, {.51f, .37f, .19f, .08f},
+            .018f, .23f, .53f, .12f, .006f};
+        if (kind == Motion::Press)
+            return bed;
+        if (kind == Motion::KeyReturn)
+            return rail;
+        if (kind == Motion::Damper)
+            return stop;
+    }
     static constexpr ImpactProfile press{
         KeyPress, {152, 262, 628, 1491}, {38, 63, 105, 174}, {.66f, .74f, .43f, .16f}, .011f, .21f, .48f, 1,
         .005f};
@@ -536,7 +561,7 @@ struct Mechanism {
     int elapsed = 0, delay = 0, stop = 0;
     uint32_t seed = 0;
     void start(const ImpactProfile &hit, int key, float level, float variation, float tone, float rate,
-               uint32_t state) {
+               uint32_t state, float contactScale) {
         seed = state;
         x = y = Vec{};
         gain = level;
@@ -545,7 +570,7 @@ struct Mechanism {
         stop = int(rate * hit.length);
         burst = hit.burst;
         second = hit.second;
-        fall = std::exp(-1.f / (rate * hit.friction));
+        fall = std::exp(-1.f / (rate * hit.friction * contactScale));
         float pan = (key - 64) * .0065f;
         const float pitch = 1 + .026f * variation + (key - 64) * .0018f;
         for (int i = 0; i < 4; i++) {
@@ -637,7 +662,8 @@ struct Strings {
     Vec x{}, y{}, a{}, b{}, drive{};
     float pan;
     void tune(int k, float rate, const float *p, Instrument model) {
-        float freq = p[Tune] * std::exp2((k - 69 + stretch(k, model) * p[Stretch] * .0001f) / 12);
+        float offset = stretch(k, model) * tuningAmount(p, Stretch) * .0001f;
+        float freq = p[Tune] * std::exp2((k - 69 + offset) / 12);
         float B = stiffnessAt(k) * p[Stiffness] * .01f * shortScale(k, model);
         pan = (k - 64) / 120.f;
         for (int i = 0; i < 4; ++i) {
@@ -885,6 +911,9 @@ struct Piano::Engine {
     bool idle = true;
     int pedalElapsed = 0, actionSamples = 0;
     uint32_t noiseSeed = 417;
+    // Keep the mechanics independent of string tuning and of transport resets.
+    uint32_t movementSeed = 2039;
+    uint64_t samples = 0, lastPress = 0, lastReturn = 0, lastDamper = 0;
     Instrument model = Instrument::Grand;
     float raw[Count]{};
     struct CabinetResponse {
@@ -903,7 +932,7 @@ struct Piano::Engine {
     float cabinetMix = 0, cabinetStep = 0;
     void updateGain() {
         targetGain = .34f * std::pow(10.f, p[Output] * .05f);
-        if (tail <= 0)
+        if (tail <= 0 && !noise.audible())
             gain = targetGain;
     }
     void select(Instrument next) {
@@ -916,7 +945,8 @@ struct Piano::Engine {
         mics.update(p, tail <= 0, model);
         if (tail <= 0) {
             cabinetMix = upright ? 1.f : 0.f;
-            width = p[Width] * .01f;
+            if (!noise.audible())
+                width = p[Width] * .01f;
             coupling = p[Coupling] * .01f;
         }
         if (tail <= 0 || cabinetMix == 0)
@@ -957,8 +987,21 @@ struct Piano::Engine {
         seed = 1664525u * seed + 1013904223u;
         return (seed >> 8) / 8388608.f - 1;
     }
-    void action(Motion kind, int key, float level) {
-        const auto &hit = impactProfile(kind, model);
+    float movement() {
+        movementSeed = 1664525u * movementSeed + 1013904223u;
+        return (movementSeed >> 8) / 16777216.f;
+    }
+    bool contactHeard(uint64_t &last, float chance) {
+        // Count a chord as one gesture. Rapid passages seldom expose the action.
+        if (chance <= 0)
+            return false;
+        const auto gap = samples - last;
+        last = samples;
+        float space = clamp((float(gap) / rate - .075f) * 5.f, 0.f, 1.f);
+        return space > 0 && movement() < space * chance;
+    }
+    void action(Motion kind, int key, float level, float speed = 0, float held = 0) {
+        const auto &hit = impactProfile(kind, model, p[CloseAction] != 0);
         // Preserve the existing strike sequence even when individual sounds are muted.
         bool original = kind == Motion::KeyReturn || kind == Motion::PedalDown || kind == Motion::PedalUp;
         if (original)
@@ -967,11 +1010,38 @@ struct Piano::Engine {
             return;
         uint32_t state = original ? seed : (noiseSeed = 1664525u * noiseSeed + 1013904223u);
         float variation = (state >> 8) / 8388608.f - 1;
+        float tone = (p[ActionTone] - 50) * .02f;
+        float contactScale = 1.f;
+        if (p[CloseAction]) {
+            if (kind == Motion::Press) {
+                if (!contactHeard(lastPress, .68f * clamp((speed - .46f) * 1.85f, 0.f, 1.f)))
+                    return;
+            } else if (kind == Motion::KeyReturn) {
+                // A slow lift follows the finger. A freely rising key is more
+                // exposed after a held note, especially with the pedal down.
+                float lift = clamp((speed - .23f) * 1.6f, 0.f, 1.f);
+                float dwell = clamp((held - .09f) * 1.8f, 0.f, 1.f);
+                float exposed = .18f + .40f * dwell + .24f * p[Sustain] * .01f;
+                if (!contactHeard(lastReturn, lift * exposed))
+                    return;
+                level *= .42f + .64f * lift;
+            } else if (kind == Motion::Damper) {
+                if (!contactHeard(lastDamper, clamp((level - .010f) * 24.f, 0.f, .47f)))
+                    return;
+            }
+            if (kind == Motion::Press || kind == Motion::KeyReturn || kind == Motion::Damper) {
+                variation = 3.f * movement() - 1.5f;
+                tone = clamp(tone + .9f * movement() - .56f, -1.f, 1.f);
+                level *= .43f + .47f * movement();
+                contactScale = .68f + .86f * movement();
+                state = movementSeed;
+            }
+        }
         // Keep the original 32 slots in their previous summing order.
         auto &m = noises[original ? slot++ % 32 : 32 + extraSlot++ % 96];
         level *= p[hit.control] * .01f;
-        m.start(hit, key, level * p[Action] * .01f, variation, (p[ActionTone] - 50) * .02f, rate,
-                state ^ 0xcf896f31u);
+        m.start(hit, key, level * p[Action] * .01f, variation, tone, rate, state ^ 0xcf896f31u,
+                contactScale);
         actionSamples = std::max(actionSamples, m.stop);
         tail = std::max(tail, int(rate * 4));
     }
@@ -1074,7 +1144,7 @@ struct Piano::Engine {
         }
         // The felt absorbs light taps. Keep the same gain for this key's release.
         w.actionGain = intimate ? speed * std::sqrt(speed) : 1.f;
-        action(Motion::Press, k, w.actionGain * (.005f + .019f * speed));
+        action(Motion::Press, k, w.actionGain * (.005f + .019f * speed), speed);
         if (!intimate)
             action(Motion::Hammer, k, (.0045f + .057f * speed * speed) * (1 - layer * .72f));
         action(Motion::Case, k, w.actionGain * (.002f + .011f * speed));
@@ -1090,7 +1160,7 @@ struct Piano::Engine {
         if (intimate)
             w.amp *= 1.24f - .28f * speed + .22f * clamp((k - 69) * .04f, 0.f, 1.f);
         w.estimate = w.amp;
-        float tune = stretch(k, model) * p[Stretch] * .01f + cents + .075f * random();
+        float tune = stretch(k, model) * tuningAmount(p, Stretch) * .01f + cents + .075f * random();
         float fundamental = p[Tune] * std::exp2((k - 69 + tune * .01f) / 12);
         float ratio = fundamental / key.pitch;
         w.timeScale = ratio;
@@ -1100,7 +1170,7 @@ struct Piano::Engine {
         w.voiceHammer(layer, wear, .9f * square(raw[Wear] * .01f), speed, fundamental, rate, model);
         // At 100% retain the fitted spacing. Open up the slow, closely
         // spaced bass modes more than the fast treble modes.
-        float unison = .01f * p[Unison];
+        float unison = .01f * tuningAmount(p, Unison);
         float extra = square(std::max(0.f, unison - 1.f));
         float spread = unison - 1.f + extra * (1.f + bassAmount(k));
         // Short treble strings are particularly sensitive to phase changes.
@@ -1121,6 +1191,9 @@ struct Piano::Engine {
         const float trebleLoss =
             2.45f * clamp((k - 83.f) / 6.f, 0.f, 1.f) * clamp((102.f - k) / 10.f, 0.f, 1.f);
         const double decayScale = 100. / p[Duration];
+        // The lowest wound strings have a bright cluster around partials 19–22.
+        // Taper the correction up to D1 and leave the felt model alone.
+        const float wound = intimate ? 0.f : clamp((26 - k) * .25f, 0.f, 1.f);
         if (w.impact > 0)
             w.attack.strike(key, j, t);
         for (int i = 0; i < w.groups; ++i)
@@ -1154,6 +1227,15 @@ struct Piano::Engine {
                 loss *= 1 + .21f * bass + .10f * (1 - strike);
                 loss += (.075f + 1.28f * bass * brightness + .32f * brightness) * (1 - strike);
             }
+            float attenuation = 1.f;
+            if (wound > 0 && m.h > 0 && strike < 1.f) {
+                float amount = wound * (1.f - strike);
+                float upper = amount * clamp((m.h - 6.f) / 12.f, 0.f, 1.f);
+                attenuation -= .40f * upper;
+                loss += .58f * upper * decayScale;
+                if (m.h == 3)
+                    attenuation -= (upright ? .20f : .10f) * amount;
+            }
             loss += trebleLoss * decayScale;
             double rad = std::exp(-loss / rate);
             g.a[u] = rad * std::cos(tau * f / rate);
@@ -1178,7 +1260,7 @@ struct Piano::Engine {
                 }
                 scale *= lerp(rail * harmonic * lerp(body, 1.f, brightness), 1.f, .65f * strike);
             }
-            g.x[u] = scale;
+            g.x[u] = scale * attenuation;
             g.l[u] = lerp(m.reL[j], m.reL[j + 1], t);
             g.m[u] = lerp(m.imL[j], m.imL[j + 1], t);
             g.r[u] = lerp(m.reR[j], m.reR[j + 1], t);
@@ -1197,8 +1279,37 @@ struct Piano::Engine {
         if (upright)
             w.addUnisons(lead, fundamental, model, unison, rate);
     }
-    void process(Stereo *out, int n) {
-        pedalElapsed = std::min(int(rate), pedalElapsed + n);
+    Stereo output(float l, float r, bool noiseOn, float smooth) {
+        gain += smooth * (targetGain - gain);
+        width += smooth * (p[Width] * .01f - width);
+        if (noiseOn)
+            noise.process(l, r, p, deck.mix());
+        float mid = (l + r) * .5f, side = (l - r) * .5f * width;
+        auto protect = [](float x) {
+            return std::abs(x) < .84f
+                       ? x
+                       : std::copysign(.84f + .15f * std::tanh((std::abs(x) - .84f) / .15f), x);
+        };
+        return {protect(gain * (mid + side)), protect(gain * (mid - side))};
+    }
+    // With no piano or effects tail, only the surface noise and master are live.
+    void background(float *l, float *r, int n) {
+        if (reverse.enabled())
+            reverse.skip(n);
+        if (!noise.enabled(p, deck.mix() > 0 || p[TapeMix] > 0) || (p[Follow] == 100 && !noise.audible())) {
+            std::fill_n(l, n, 0.f);
+            std::fill_n(r, n, 0.f);
+            return;
+        }
+        const float smooth = std::min(.2f, 150 / rate);
+        for (int i = 0; i < n; ++i) {
+            deck.advance();
+            auto sample = output(0, 0, true, smooth);
+            l[i] = sample.l;
+            r[i] = sample.r;
+        }
+    }
+    bool process(Stereo *out, int n) {
         if (dirty) {
             for (int i = 0; i < 88; ++i)
                 strings[i].tune(i + 21, rate, p, model);
@@ -1235,9 +1346,7 @@ struct Piano::Engine {
         }
         if (tail <= 0) {
             idle = true;
-            if (reverse.enabled())
-                reverse.skip(n);
-            return;
+            return false;
         }
         tail -= n;
         Stereo actions[block]{};
@@ -1272,8 +1381,6 @@ struct Piano::Engine {
         const bool tapeOn = tape.enabled(p, wetTape), noiseOn = noise.enabled(p, wetTape);
         float smooth = std::min(.2f, 150 / rate);
         for (int i = 0; i < n; ++i) {
-            gain += smooth * (targetGain - gain);
-            width += smooth * (p[Width] * .01f - width);
             wet += smooth * (p[Room] * .01f - wet);
             coupling += smooth * (p[Coupling] * .01f - coupling);
             float l = src[i].l + coupling * ring[i].l, r = src[i].r + coupling * ring[i].r;
@@ -1303,15 +1410,7 @@ struct Piano::Engine {
                     r = lerp(dryR, r, deck.mix());
                 }
             }
-            if (noiseOn)
-                noise.process(l, r, p, deck.mix());
-            float mid = (l + r) * .5f, side = (l - r) * .5f * width;
-            auto protect = [](float x) {
-                return std::abs(x) < .84f
-                           ? x
-                           : std::copysign(.84f + .15f * std::tanh((std::abs(x) - .84f) / .15f), x);
-            };
-            out[i] = {protect(gain * (mid + side)), protect(gain * (mid - side))};
+            out[i] = output(l, r, noiseOn, smooth);
         }
         // A sparse echo may follow several seconds of silence. Keep going
         // while the actual return is audible, independent of surface noise.
@@ -1324,6 +1423,7 @@ struct Piano::Engine {
             reverse.reset(p);
             room.reset(p);
         }
+        return true;
     }
 };
 Piano::Piano() : e(std::make_unique<Engine>()) {
@@ -1361,6 +1461,8 @@ void Piano::reset() {
     e->seed = 719;
     e->slot = e->extraSlot = 0;
     e->noiseSeed = 417;
+    e->samples = uint64_t(e->rate);
+    e->lastPress = e->lastReturn = e->lastDamper = 0;
     e->pedalElapsed = e->actionSamples = 0;
     e->haveDampers = false;
     std::fill_n(e->pendingDamper, 68, 0.f);
@@ -1421,7 +1523,7 @@ void Piano::set(int c, float value) {
         }
         e->pedalElapsed = 0;
     }
-    if (c == Tune || c == Stretch || c == Stiffness)
+    if (c == Tune || c == Stretch || c == Stiffness || c == WideTuning)
         e->dirty = true;
     e->p[c] = value;
     if (c == Output)
@@ -1433,7 +1535,7 @@ void Piano::set(int c, float value) {
     if ((c >= VerbType && c <= VerbWidth) || c == ShimmerLevel)
         e->room.update(e->p, e->tail <= 0);
     if (c >= TapeSpeed && c <= TapeMix)
-        e->deck.update(e->p, e->tail <= 0);
+        e->deck.update(e->p, e->tail <= 0 && !e->noise.audible());
     if (c >= CloseMic && c <= Orientation)
         e->mics.update(e->p, e->tail <= 0, e->model);
     if (e->tail <= 0 && c == Room)
@@ -1444,7 +1546,7 @@ void Piano::set(int c, float value) {
     if (c == Wow || c == Flutter || c == WowRate || c == FlutterRate || c == Irregularity)
         e->tape.update(e->p, e->tail <= 0, c);
     if (c >= TapeTone && c <= PopSize)
-        e->noise.update(e->p, e->tail <= 0, c);
+        e->noise.update(e->p, e->tail <= 0 && !e->noise.audible(), c);
 }
 void Piano::noteOn(int k, float v, int id, int ch, float cents) {
     if (k < 21 || k > 108 || !std::isfinite(v))
@@ -1472,26 +1574,24 @@ void Piano::noteOff(int k, float v, int id, int ch) {
             found->actionGain * (.0075f + .0175f * found->velocity) * (.55f + .9f * v);
     }
     e->action(Motion::KeyReturn, found->key,
-              found->actionGain * (.0018f + .0066f * found->velocity) * (.72f + .56f * v));
+              found->actionGain * (.0018f + .0066f * found->velocity) * (.72f + .56f * v), v, found->age);
 }
 void Piano::render(float *l, float *r, int n) {
-    // A pedal can start action noise even with all strings at rest.
-    if (e->idle && e->tail <= 0 && !e->haveDampers && !e->dirty && n > 0) {
-        e->pedalElapsed += std::min(n, int(e->rate) - e->pedalElapsed);
-        if (e->reverse.enabled())
-            e->reverse.skip(n);
-        std::fill_n(l, n, 0.f);
-        std::fill_n(r, n, 0.f);
-        return;
-    }
     while (n > 0) {
-        int count = std::min(block, n);
+        // A pedal can start action noise even with all strings at rest.
+        const bool atRest = e->idle && e->tail <= 0 && !e->haveDampers && !e->dirty;
+        const int count = atRest ? n : std::min(block, n);
+        e->pedalElapsed += std::min(count, int(e->rate) - e->pedalElapsed);
         Stereo y[block]{};
-        e->process(y, count);
-        for (int i = 0; i < count; ++i) {
-            l[i] = y[i].l;
-            r[i] = y[i].r;
+        if (atRest || !e->process(y, count)) {
+            e->background(l, r, count);
+        } else {
+            for (int i = 0; i < count; ++i) {
+                l[i] = y[i].l;
+                r[i] = y[i].r;
+            }
         }
+        e->samples += count;
         l += count;
         r += count;
         n -= count;

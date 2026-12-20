@@ -168,15 +168,15 @@ int main(int argc, char **argv) {
     if (c->getState(&after) != kResultOk || before.getSize() != after.getSize() ||
         std::memcmp(before.getData(), after.getData(), before.getSize()))
         return 10;
-    // Older projects retain their saved levels and start new controls at their defaults.
+    // Older projects retain their levels and noise behavior.
     if (argc > 4 && !std::strcmp(argv[argc - 1], "legacy")) {
         using namespace bppiano;
         auto controller = provider.getControllerPtr();
-        for (uint32 version : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}) {
+        for (uint32 version : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) {
             MemoryStream legacy;
             float values[Sustain]{};
             values[Room] = .625f;
-            float fxValues[ReverseMix - Wow] = {.125f, .25f, .375f, .5f};
+            float fxValues[Follow - Wow] = {.125f, .25f, .375f, .5f};
             legacy.write(&version, sizeof version, nullptr);
             legacy.write(values, sizeof values, nullptr);
             int end = version == 1   ? Wow
@@ -187,11 +187,14 @@ int main(int argc, char **argv) {
                       : version == 6 ? VerbType
                       : version == 7 ? Model
                       : version == 8 ? DelaySync
-                                     : ReverseMix;
+                      : version == 9 ? ReverseMix
+                      : version == 10 ? WideTuning
+                      : version == 11 ? CloseAction
+                                      : Follow;
             fxValues[PopSize - Wow] = .75f;
             fxValues[Model - Wow] = 1.f;
-            fxValues[PingPong - Wow] = version == 9 ? 1.f : .60f;
-            fxValues[Division - Wow] = version == 7 ? 0.f : version == 9 ? 3.f / 7 : .75f;
+            fxValues[PingPong - Wow] = version >= 9 ? 1.f : .60f;
+            fxValues[Division - Wow] = version == 7 ? 0.f : version >= 9 ? 3.f / 7 : .75f;
             if (end > Wow)
                 legacy.write(fxValues, (end - Wow) * sizeof(float), nullptr);
             if (version >= 6) {
@@ -205,6 +208,8 @@ int main(int argc, char **argv) {
                 auto &spec = controls[i];
                 float expected =
                     (i < end) ? fxValues[i - Wow] : (spec.initial - spec.low) / (spec.high - spec.low);
+                if (i == Follow)
+                    expected = 1.f;
                 if (version >= 7 && version <= 8) {
                     if (i == Division)
                         expected = (version == 7 ? 3.f : 5.f) / 7.f;
