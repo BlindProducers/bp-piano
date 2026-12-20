@@ -70,16 +70,16 @@ def test():
         level((plain - tonal)[500:2800]) > 0.001
         and abs(plain[7800:] - tonal[7800:]).max() < 1.0e-6
     )
-    # Measure the original dry fortissimo C4 onset at 0 dB. Second differences expose a
+    # Measure the balanced dry fortissimo C4 onset at 0 dB. Second differences expose a
     # loss of treble even if the total energy of the strike stays the same.
     onset_events = dry + [(0, 1, 60, 127)]
     strike = run([(0, 3, 0, 0)] + onset_events, 0.01)
     np.testing.assert_allclose(
-        run(onset_events, 0.01), strike * 10 ** (7 / 20), atol=1e-6
+        run(onset_events, 0.01), strike * 10 ** (-5 / 20), atol=1e-6
     )
     edge = np.diff(strike[96:240], n=2, axis=0)
     onset = 20 * np.log10([level(strike[:96]), level(edge)])
-    np.testing.assert_allclose(onset, [-57.51, -54.74], atol=1)
+    np.testing.assert_allclose(onset, [-55.39, -52.90], atol=1)
     print("C4 onset and treble check", onset)
     print("Sostenuto latch, soft pedal, keyboard boundaries and attack modes OK")
     pedal = [(0.01, 3, 13, 100), (0.32, 3, 13, 0)]
@@ -118,6 +118,24 @@ def test():
         if control == 33:
             assert brightness(voiced) > brightness(clean)
     print("Unison, lid, felt, wear and soundboard OK")
+    # Compare identical short strikes across the last damper. Check both
+    # the level drop and the stereo position at the start of each note.
+    def tap(key):
+        x = run([(0, 1, key, 95), (0.08, 2, key, 64)], 1.6)
+        start = x[:3840]
+        balance = 20 * np.log10(level(start[:, 1]) / level(start[:, 0]))
+        frames = np.sqrt(np.mean(x.reshape(-1, 960, 2) ** 2, axis=(1, 2)))
+        decay = (np.flatnonzero(frames > frames.max() * 0.01)[-1] + 1) * 0.02
+        return balance, decay
+
+    e, f = tap(88), tap(89)
+    assert abs(e[0] - f[0]) < 2 and abs(e[1] - f[1]) < 0.35
+    assert 0.5 < min(e[1], f[1]) and max(e[1], f[1]) < 1.3
+    chord = [(0, 1, key, 127) for key in (36, 43, 48, 52, 55, 60, 64, 67, 72, 76)]
+    assert np.max(abs(run(chord, 0.3))) < 0.84
+    bass = dry + [(0, 1, 24, 100)]
+    assert level(run(bass, 1) - run([(0, 3, 30, 200)] + bass, 1)) > 0.001
+    print("Treble release, stereo position, chord headroom and bass unison OK")
     # Changing the model under sustain must not retrigger or silence the note.
     held_note = dry + [(0, 3, 13, 100)] + notes
     sounds = [run(held_note + [(0, 3, 84, i)], 0.65) for i in range(3)]

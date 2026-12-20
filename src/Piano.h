@@ -103,7 +103,7 @@ struct Spec {
     float low, high, initial;
     double step = 1.;
 };
-inline constexpr Spec controls[] = {{u"Output", u"dB", -36, 12, 7},
+inline constexpr Spec controls[] = {{u"Output", u"dB", -36, 12, -5},
                                     {u"Velocity curve", u"%", 50, 180, 100},
                                     {u"Hammer hardness", u"%", -100, 100, 0},
                                     {u"String decay", u"%", 50, 180, 100},

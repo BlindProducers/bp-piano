@@ -248,6 +248,64 @@ struct Attack {
         return {lerp(frames[j].l, frames[j + 1].l, t), lerp(frames[j].r, frames[j + 1].r, t)};
     }
 };
+// Each of the 30 groups of fitted modes has its own stereo bias. Measure
+// right/left RMS over the first 80 ms at velocity 25 and average the dB
+// ratios at 55, 80, 95 and 115 for the second anchor. Correct 95% of the
+// difference from a linear -3.8 to +3.8 dB keyboard position, capped at
+// 10 dB, with equal combined channel power before and after correction.
+struct StrikeBalance {
+    Stereo soft, normal;
+};
+constexpr StrikeBalance strikeBalance[][30] = {
+    // Grand
+    {{{0.99271f, 1.01821f}, {1.02869f, 0.94043f}}, {{0.96782f, 1.08757f}, {0.96516f, 1.09646f}},
+     {{0.96162f, 1.10135f}, {0.99030f, 1.02168f}}, {{0.96936f, 1.07204f}, {0.99526f, 1.00970f}},
+     {{0.98317f, 1.03440f}, {0.99086f, 1.01799f}}, {{0.98467f, 1.02920f}, {0.99387f, 1.01117f}},
+     {{1.00665f, 0.98920f}, {1.00060f, 0.99900f}}, {{0.94833f, 1.10354f}, {0.95270f, 1.09260f}},
+     {{1.01826f, 0.97479f}, {1.01323f, 0.98139f}}, {{0.88381f, 1.29818f}, {0.88067f, 1.31371f}},
+     {{1.30692f, 0.81183f}, {1.27997f, 0.81985f}}, {{0.93821f, 1.09821f}, {0.94649f, 1.08189f}},
+     {{1.09945f, 0.91402f}, {1.18646f, 0.86845f}}, {{1.53226f, 0.79394f}, {1.34002f, 0.82730f}},
+     {{1.33593f, 0.83585f}, {1.35165f, 0.83238f}}, {{1.21807f, 0.87521f}, {1.23136f, 0.87087f}},
+     {{1.83759f, 0.79341f}, {1.62677f, 0.80898f}}, {{1.23163f, 0.88286f}, {1.20254f, 0.89191f}},
+     {{2.28779f, 0.79408f}, {2.13006f, 0.79829f}}, {{1.16961f, 0.91297f}, {1.17197f, 0.91216f}},
+     {{1.74456f, 0.83170f}, {1.63912f, 0.83923f}}, {{0.84245f, 1.18376f}, {0.79705f, 1.30003f}},
+     {{1.44833f, 0.87188f}, {1.73259f, 0.84717f}}, {{0.83614f, 1.16793f}, {0.80322f, 1.23519f}},
+     {{0.75423f, 1.35374f}, {0.75174f, 1.36314f}}, {{0.76140f, 1.29852f}, {0.74219f, 1.36244f}},
+     {{0.83601f, 1.13390f}, {0.76454f, 1.26433f}}, {{0.80487f, 1.16714f}, {0.77330f, 1.22338f}},
+     {{0.78749f, 1.18102f}, {0.75341f, 1.24575f}}, {{0.82284f, 1.12185f}, {0.92761f, 1.03606f}}},
+    // Vintage Upright
+    {{{1.03230f, 0.93405f}, {1.04750f, 0.90928f}}, {{0.98639f, 1.03310f}, {0.98743f, 1.03039f}},
+     {{0.98081f, 1.04518f}, {1.00126f, 0.99734f}}, {{0.99746f, 1.00515f}, {1.00743f, 0.98564f}},
+     {{0.96454f, 1.08009f}, {0.96579f, 1.07672f}}, {{0.94555f, 1.12805f}, {0.94620f, 1.12603f}},
+     {{0.99907f, 1.00156f}, {1.00102f, 0.99830f}}, {{0.94255f, 1.11883f}, {0.93994f, 1.12604f}},
+     {{1.06019f, 0.92806f}, {1.04268f, 0.94597f}}, {{0.86842f, 1.38291f}, {0.86874f, 1.38089f}},
+     {{1.12852f, 0.88571f}, {1.13463f, 0.88209f}}, {{0.91330f, 1.15609f}, {0.91257f, 1.15802f}},
+     {{1.37524f, 0.81153f}, {1.34353f, 0.81861f}}, {{1.11857f, 0.90722f}, {1.09901f, 0.91869f}},
+     {{1.30683f, 0.84279f}, {1.29861f, 0.84487f}}, {{1.04088f, 0.96488f}, {1.04749f, 0.95994f}},
+     {{1.45651f, 0.82901f}, {1.36830f, 0.84381f}}, {{1.34545f, 0.85530f}, {1.30745f, 0.86334f}},
+     {{2.28632f, 0.79411f}, {2.14074f, 0.79796f}}, {{1.17918f, 0.90974f}, {1.17894f, 0.90982f}},
+     {{1.35835f, 0.87247f}, {1.25165f, 0.89425f}}, {{0.89537f, 1.09813f}, {0.84910f, 1.17076f}},
+     {{1.37915f, 0.88123f}, {1.33135f, 0.88888f}}, {{0.91548f, 1.06450f}, {0.89457f, 1.08627f}},
+     {{0.70805f, 1.60345f}, {0.70020f, 1.67193f}}, {{0.70672f, 1.53788f}, {0.70454f, 1.55252f}},
+     {{0.88106f, 1.08284f}, {0.81405f, 1.16571f}}, {{0.79362f, 1.18541f}, {0.75878f, 1.25534f}},
+     {{0.75344f, 1.24568f}, {0.74648f, 1.26171f}}, {{0.78065f, 1.17769f}, {0.86834f, 1.07778f}}},
+    // Intimate Felt
+    {{{0.99004f, 1.02527f}, {1.00037f, 0.99911f}}, {{0.96288f, 1.10434f}, {0.96309f, 1.10361f}},
+     {{0.95325f, 1.13049f}, {0.95389f, 1.12814f}}, {{0.96504f, 1.08432f}, {0.98372f, 1.03536f}},
+     {{0.96587f, 1.07650f}, {0.97705f, 1.04842f}}, {{0.95267f, 1.10669f}, {0.96962f, 1.06239f}},
+     {{0.97150f, 1.05426f}, {0.96363f, 1.07205f}}, {{0.95432f, 1.08869f}, {0.95379f, 1.08996f}},
+     {{0.96631f, 1.05765f}, {0.98722f, 1.01994f}}, {{0.88091f, 1.31250f}, {0.87822f, 1.32640f}},
+     {{1.23416f, 0.83551f}, {1.20054f, 0.84901f}}, {{0.92821f, 1.11971f}, {0.94013f, 1.09430f}},
+     {{1.06581f, 0.93770f}, {1.20520f, 0.86077f}}, {{1.91222f, 0.76206f}, {1.53425f, 0.79368f}},
+     {{1.23599f, 0.86297f}, {1.32287f, 0.83888f}}, {{1.12594f, 0.91270f}, {1.14193f, 0.90508f}},
+     {{1.75778f, 0.79845f}, {1.77683f, 0.79717f}}, {{1.32306f, 0.85992f}, {1.30771f, 0.86328f}},
+     {{2.64843f, 0.83751f}, {2.63410f, 0.83297f}}, {{1.20235f, 0.90242f}, {1.21420f, 0.89891f}},
+     {{1.39169f, 0.86704f}, {1.63900f, 0.83924f}}, {{0.86669f, 1.13987f}, {0.83104f, 1.20804f}},
+     {{1.12062f, 0.94189f}, {1.52913f, 0.86299f}}, {{0.85137f, 1.14292f}, {0.85021f, 1.14472f}},
+     {{0.74107f, 1.40725f}, {0.72361f, 1.49674f}}, {{0.77237f, 1.26807f}, {0.72596f, 1.43082f}},
+     {{0.87422f, 1.08961f}, {0.81068f, 1.17111f}}, {{0.81178f, 1.15673f}, {0.77639f, 1.21713f}},
+     {{0.82206f, 1.13207f}, {0.74566f, 1.26368f}}, {{0.80426f, 1.14424f}, {0.77892f, 1.18040f}}}};
+
 struct Voice {
     Group modes[41]; // 160 fitted modes plus four companion partials.
     Attack attack;
@@ -255,11 +313,12 @@ struct Voice {
     bool active = false, held, latched;
     float age, amp, velocity, timeScale, impact, damper, estimate, stop, release;
     double position;
-    Stereo lp, last, contactLow, contactSoft;
+    Stereo balance, lp, last, contactLow, contactSoft;
     float felt, wear, contactPole, releaseRate, actionGain;
-    void voiceHammer(float layer, float worn, float speed, float fundamental, float rate, Instrument model) {
+    void voiceHammer(float layer, float worn, float extraWear, float speed, float fundamental, float rate,
+                     Instrument model) {
         felt = layer;
-        wear = worn * (.55f + .45f * speed) * (1 - .8f * layer);
+        wear = (.55f + .45f * speed) * (worn * (1 - .8f * layer) + extraWear);
         if (felt == 0 && wear == 0)
             return;
         // The extra felt spreads the force pulse. Faster strikes compress
@@ -338,6 +397,7 @@ struct Voice {
         Vec left[block] = {}, right[block] = {};
         integrate(n, left, right);
         float rateLoss = releaseRate * release * 100 / p[Damping];
+        contact *= std::min(1.f, releaseRate / 10.f);
         float decay = contact > 0 ? std::exp(-rateLoss * contact / rate) : 1.f;
         float peak = 0;
         float dt = timeScale / rate;
@@ -365,8 +425,8 @@ struct Voice {
             damper += (contact - damper) * (300 / rate);
             lp.l += filter * (l - lp.l);
             lp.r += filter * (r - lp.r);
-            l = amp * lerp(l, lp.l, .65f * damper);
-            r = amp * lerp(r, lp.r, .65f * damper);
+            l = balance.l * amp * lerp(l, lp.l, .65f * damper);
+            r = balance.r * amp * lerp(r, lp.r, .65f * damper);
             dest[i].l += l;
             dest[i].r += r;
             last = {l, r};
@@ -523,6 +583,13 @@ struct Mechanism {
 // All models share the host controls. Apply edits relative to the
 // acoustic response of each instrument without overwriting automation.
 float voiced(Instrument model, int id, float v) {
+    // Extend the upper range without shifting each model's starting sound.
+    if (id == Soundboard) {
+        float base = model == Instrument::Grand ? 0.f : model == Instrument::Felt ? 39.f : 75.f;
+        return lerp(base, 100.f, .01f * v) + 70.f * square(.01f * v);
+    }
+    if (id == Coupling)
+        v += 90.f * square(std::max(0.f, v * .01f - 1.f));
     if (model == Instrument::Grand)
         return v;
     bool felt = model == Instrument::Felt;
@@ -534,8 +601,6 @@ float voiced(Instrument model, int id, float v) {
         return extra(felt ? 2 : 60);
     case Felt:
         return clamp(v + (felt ? -18.f : 14.f), -100.f, 100.f);
-    case Soundboard:
-        return extra(felt ? 39 : 75);
     case Duration:
         return v * (felt ? 1.14f : .92f);
     case KeyPress:
@@ -972,11 +1037,18 @@ struct Piano::Engine {
         bool upright = model != Instrument::Grand, intimate = model == Instrument::Felt;
         w.releaseRate = upright ? 13.f + .34f * (k - 21) : 17.f + .32f * (k - 21);
         w.release = 1;
+        // Ease the last dampers into the open treble without a step at F6.
+        const float h = clamp((k - 78.f) / 11.f, 0.f, 1.f);
+        w.releaseRate *= (.57f + .16f * clamp((k - 34.f) / 38.f, 0.f, 1.f)) * (1.f - h * h * (3 - 2 * h));
         w.lp = {};
         int index = (k - 20) / 3;
         const Key &key = data.key[index];
         float speed = std::pow(std::max(.004f, v), p[Touch] * .01f) * (1 - .0024f * p[Soft]);
         w.velocity = speed;
+        const auto &balance = strikeBalance[int(model)][index];
+        float strength = clamp((speed * 127 - 25) / 40, 0.f, 1.f);
+        w.balance = {lerp(balance.soft.l, balance.normal.l, strength),
+                     lerp(balance.soft.r, balance.normal.r, strength)};
         float layer = p[FeltLayer] * .01f, wear = p[Wear] * .01f;
         float vel = clamp(speed * 127 + .52f * random(), 1.f, 127.f);
         int j = 0;
@@ -1025,16 +1097,18 @@ struct Piano::Engine {
         float hardness = .01f * p[Felt] - .003f * p[Soft];
         float contact = .00104f * std::exp2((60 - k) / 34.f) * std::pow(.18f + speed, -1.5f / 3.5f);
         float length = contact * std::exp2(-.83f * hardness);
-        w.voiceHammer(layer, wear, speed, fundamental, rate, model);
-        // Keep the measured grand response at 100%. The bass transitions from
-        // single to multiple strings over the next few keys.
-        float spread = (p[Unison] - 100) * .01f * clamp((k - 30) / 5.f, 0.f, 1.f);
+        w.voiceHammer(layer, wear, .9f * square(raw[Wear] * .01f), speed, fundamental, rate, model);
+        // At 100% retain the fitted spacing. Open up the slow, closely
+        // spaced bass modes more than the fast treble modes.
+        float unison = .01f * p[Unison];
+        float extra = square(std::max(0.f, unison - 1.f));
+        float spread = unison - 1.f + extra * (1.f + bassAmount(k));
         // Short treble strings are particularly sensitive to phase changes.
         spread *= clamp((98 - k) / 20.f, .35f, 1.f);
         float localB = stiffnessAt(k);
         float B = key.b, B2 = B * p[Stiffness] * .01f * shortScale(k, model);
         float bass = bassAmount(k);
-        float unison = .01f * p[Unison];
+        unison += .55f * extra;
         float beats = upright ? clamp((k - 32) / 9.f, 0.f, 1.f) * unison *
                                     ((intimate ? .18f : .86f) + .28f * std::sin(k * 1.4f))
                               : 0.f;
@@ -1042,6 +1116,11 @@ struct Piano::Engine {
         int lead[4] = {-1, -1, -1, -1};
         w.groups = (key.count + 3) / 4;
         w.stop = .2f;
+        // The first open strings have long fitted tails. Taper the extra loss
+        // away before the shorter natural decay of the highest keys.
+        const float trebleLoss =
+            2.45f * clamp((k - 83.f) / 6.f, 0.f, 1.f) * clamp((102.f - k) / 10.f, 0.f, 1.f);
+        const double decayScale = 100. / p[Duration];
         if (w.impact > 0)
             w.attack.strike(key, j, t);
         for (int i = 0; i < w.groups; ++i)
@@ -1064,7 +1143,7 @@ struct Piano::Engine {
                 f += beats * clamp(key.spread[i] * ratio, -1.6f, 1.6f);
             if (f >= rate * .475)
                 continue;
-            double loss = m.loss * ratio * 100 / p[Duration];
+            double loss = m.loss * ratio * decayScale;
             // The overlay damps the upper partials more strongly.
             float high = layer > 0 || w.wear > 0 ? float(f / (f + 1400.)) : 0.f;
             if (layer > 0)
@@ -1075,6 +1154,7 @@ struct Piano::Engine {
                 loss *= 1 + .21f * bass + .10f * (1 - strike);
                 loss += (.075f + 1.28f * bass * brightness + .32f * brightness) * (1 - strike);
             }
+            loss += trebleLoss * decayScale;
             double rad = std::exp(-loss / rate);
             g.a[u] = rad * std::cos(tau * f / rate);
             g.b[u] = rad * std::sin(tau * f / rate);

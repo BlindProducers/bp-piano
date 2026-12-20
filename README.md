@@ -109,7 +109,7 @@ BP Piano accepts MIDI notes 21–108 on all channels. All channels share the ped
 | CC66 | Sostenuto | Hold only the notes already down when you press the pedal. |
 | CC67 | Soft | Soften new strikes. |
 
-With sustain down, a soft repeat lets the earlier strike keep ringing. If you lift the pedal while holding the key, both strikes ring until you release the key. The top 20 keys ring freely after release. Pedal positions are temporary. Project state stores the other 89 settings.
+With sustain down, a soft repeat lets the earlier strike keep ringing. If you lift the pedal while holding the key, both strikes ring until you release the key. Damping eases towards the treble. The top 20 keys ring freely after release. Pedal positions are temporary. Project state stores the other 89 settings.
 
 ### Piano models
 
@@ -130,8 +130,8 @@ Switching models keeps your controls and effects settings. Held notes keep their
 - **Velocity curve** changes how the keyboard responds. Raise it above 100% for a quieter response at the same velocity.
 - **Hammer hardness** changes the brightness of a strike.
 - **String decay** controls how long a held note rings.
-- **Damper release** controls how quickly a released note fades.
-- **Sympathetic resonance** controls how strongly other open strings respond.
+- **Damper release** sets how long damped strings ring after you release a key. Raise it for a gentler release.
+- **Sympathetic resonance** controls how strongly other open strings respond. Hold the sustain pedal to hear the full effect.
 
 ### Voicing
 
@@ -139,7 +139,7 @@ Switching models keeps your controls and effects settings. Held notes keep their
 
 | Control | Default | What changes |
 | --- | --- | --- |
-| Unison detuning | 100% | Lower it for steadier notes or raise it for more beating. The lowest ten keys stay unchanged. |
+| Unison detuning | 100% | Lower it for steadier notes or raise it for more beating, especially in the bass. |
 | Lid position | 100% | Lower it to soften the direct treble and hear more of the sound reflected inside the case. |
 | Felt layer | 0% | Soften the hammer contact and shorten the upper overtones for a more intimate sound. |
 | Hammer wear | 0% | Bring out a harder attack and brighter upper overtones, especially on stronger strikes. |
@@ -168,7 +168,7 @@ The uprights have built-in key, hammer, damper and cabinet sounds. Their sliders
 
 ### Mix
 
-**Output** sets the level after all effects. New instances start at +7 dB. Press Delete on Output to reset it to +7 dB. For more headroom on loud chords, lower Output. **Stereo width** at 0% sums the output to mono, including the effects.
+**Output** sets the level after all effects. New instances start at −5 dB. The updated factory presets also have 12 dB more headroom. Existing projects and user presets keep their saved Output setting. **Stereo width** at 0% sums the output to mono, including the effects.
 
 #### Microphones
 
@@ -258,7 +258,7 @@ Each mechanical sound uses two brief bursts of noise to excite four damped reson
 
 The design draws on [modal piano synthesis](https://home.mit.bme.hu/~bank/publist/taslp10.pdf), [hammer measurements](https://www.acs.psu.edu/drussell/publications/pianohammer.pdf) and [sustain-pedal modelling](https://home.mit.bme.hu/~bank/publist/dafx08ped.pdf). See [NOTICE.txt](NOTICE.txt) for the recording credits, changes and third-party licenses.
 
-Voicing uses the measured spacing of long-lived modes for unison detuning. The felt layer changes the strike spectrum, contact filtering and high-frequency decay. The lid and soundboard are approximations using short filtered reflections and 16 damped resonances. The model processes them before reverb, tape and noise.
+Voicing uses the measured spacing of long-lived modes for unison detuning. The felt layer changes the strike spectrum, contact filtering and high-frequency decay. The lid and soundboard are approximations using short filtered reflections and 16 damped resonances. The model processes them before reverb, tape and noise. Each model balances the left and right channels by key and strike velocity.
 
 The tape model uses stereo compression, 4× oversampled saturation, speed-dependent filtering and short losses of tape contact. It approximates the sound of a tape machine. For background on record and playback heads, see [Real-Time Physical Modelling for Analog Tape Machines](https://dafx.de/paper-archive/2019/DAFx2019_paper_3.pdf).
 
@@ -283,9 +283,9 @@ On Windows, use Visual Studio 2022 with the C++ desktop tools, CMake and Inno Se
 
 ```powershell
 git submodule update --init JUCE
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.1
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.2
 cmake --build build --config Release --target BPPiano
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.1 installer\windows.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.2 installer\windows.iss
 ```
 
 JUCE 8.0.18-security supplies the shared editor, denormal handling and binary embedding for `data/Modes.bin`. The Steinberg VST3 wrapper merges note events and automation points at their sample offsets. CMake fetches SDK 3.8.0 build 66 unless you set `VST3_SDK` to an existing SDK directory.
@@ -311,7 +311,7 @@ python3 tests/check.py "$plugin"
 
 The editor test uses the local library and removes its temporary user preset after a successful run. It captures the five pages and the project state for each factory preset. The bank check compares those states with the source files and renders the same MIDI passage through each sound.
 
-For a direct comparison, set `reference` to the BP Piano 1.0.0 VST3 bundle and run `python3 tests/parity.py "$reference" "$plugin"`. The first CPU figure is the reference. Each figure is the median of five runs and measures processing thread time as a percentage of rendered duration.
+To check for sample-identical output, set `reference` to a VST3 built from the same voicing with the same compiler and run `python3 tests/parity.py "$reference" "$plugin"`. The first CPU figure is the reference. Each figure is the median of five runs and measures processing thread time as a percentage of rendered duration.
 
 ### Automatic releases
 
