@@ -2,11 +2,12 @@
 #include "Piano.h"
 #include <algorithm>
 #include <cmath>
-#include <vector>
+#include <memory>
+#include <type_traits>
 
 namespace bppiano {
 struct Stereo {
-    float l = 0, r = 0;
+    float l, r;
 };
 namespace ambience {
 constexpr float twoPi = 6.28318530718f;
@@ -17,24 +18,29 @@ inline float low(float &z, float x, float pole) { return z = clean(z + pole * (x
 
 // Reset by invalidating frames. No buffer clears or allocations during playback.
 template <typename T> struct History {
-    std::vector<T> frames;
-    int index = 0, valid = 0;
+    static_assert(std::is_trivially_default_constructible_v<T>);
+    std::unique_ptr<T[]> frames;
+    int capacity = 0, index = 0, valid = 0;
     void prepare(int maxDelay) {
-        frames.resize(maxDelay + 3);
+        // Only written frames are readable. Leave unused delay pages untouched.
+        if (capacity != maxDelay + 3) {
+            frames = std::make_unique_for_overwrite<T[]>(maxDelay + 3);
+            capacity = maxDelay + 3;
+        }
         clear();
     }
     void clear() { index = valid = 0; }
     void push(T x) {
         frames[index] = x;
-        if (++index == int(frames.size()))
+        if (++index == capacity)
             index = 0;
-        valid = std::min(int(frames.size()), valid + 1);
+        valid = std::min(capacity, valid + 1);
     }
     T read(int delay) const {
         if (delay > valid || delay < 1)
             return {};
         int i = index - delay;
-        return frames[i < 0 ? i + int(frames.size()) : i];
+        return frames[i < 0 ? i + capacity : i];
     }
     T tap(float delay) const {
         int n = int(delay);
@@ -187,7 +193,7 @@ class Reverse {
             until = period;
             return;
         }
-        if (until < .5 || age >= int(history.frames.size()) / 2) {
+        if (until < .5 || age >= history.capacity / 2) {
             outgoing = age;
             age = 0;
             fade = 0;
