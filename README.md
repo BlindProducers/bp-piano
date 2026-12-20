@@ -291,9 +291,9 @@ On Windows, use Visual Studio 2022 with the C++ desktop tools, CMake and Inno Se
 
 ```powershell
 git submodule update --init JUCE
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.7
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.8
 cmake --build build --config Release --target BPPiano
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.7 installer\windows.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.8 installer\windows.iss
 ```
 
 JUCE 8.0.18-security supplies the shared editor, denormal handling and binary embedding for `data/Modes.bin`. The Steinberg VST3 wrapper merges note events and automation points at their sample offsets. CMake fetches SDK 3.8.0 build 66 unless you set `VST3_SDK` to an existing SDK directory.
