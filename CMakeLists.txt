@@ -68,7 +68,20 @@ function(add_notices target resources)
 endfunction()
 
 if(WIN32)
-    add_notices(BPPiano "$<TARGET_FILE_DIR:BPPiano>/../Resources")
+    include(FetchContent)
+    FetchContent_Declare(bp_prism
+        URL https://github.com/ethindp/prism/releases/download/v0.18.4/prism-windows-x64.zip
+        URL_HASH SHA256=623ab4d0efb00d0cd278ed9e6c79c96b60951d285bf2ba8524ce4b718d003520)
+    FetchContent_MakeAvailable(bp_prism)
+    target_sources(BPPiano PRIVATE src/WindowsReader.cpp)
+    target_include_directories(BPPiano PRIVATE "${bp_prism_SOURCE_DIR}/dynamic/release/include")
+    set(resources "$<TARGET_FILE_DIR:BPPiano>/../Resources")
+    add_notices(BPPiano "${resources}")
+    add_custom_command(TARGET BPPiano POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy "${bp_prism_SOURCE_DIR}/dynamic/release/bin/prism.dll"
+                "$<TARGET_FILE_DIR:BPPiano>/BP-Piano-Prism.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${bp_prism_SOURCE_DIR}/LICENSES" "${resources}/Prism/LICENSES"
+        COMMAND ${CMAKE_COMMAND} -E copy "${bp_prism_SOURCE_DIR}/NOTICE" "${resources}/Prism/NOTICE" VERBATIM)
 else()
     juce_add_plugin(BPPianoAU
         COMPANY_NAME "Blind Producers" BUNDLE_ID "com.blindproducers.bppiano.au"

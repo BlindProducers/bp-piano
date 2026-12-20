@@ -17,7 +17,9 @@ On Mac, the installer puts the plug-ins in **Library → Audio → Plug-Ins → 
 
 Open your DAW or rescan plug-ins, then insert **BP Piano** by **Blind Producers** on an instrument track.
 
-## Keyboard and VoiceOver
+## Keyboard and screen readers
+
+On Windows, Prism sends preset names and errors to NVDA or JAWS, with Windows UI Automation as a fallback. Previous and Next interrupt the previous announcement. On Mac, VoiceOver handles announcements.
 
 A new instance opens on **Piano**. Reopening its editor returns to the last tab and leaves keyboard focus with the host. Each instance saves its tab with the project.
 

@@ -35,6 +35,11 @@ SOFTWARE.
 
 The pop-up controls adapt the accessible preset selector from Analog Pedal.
 
+Prism 0.18.4 (Windows)
+Mozilla Public License 2.0
+Source: https://github.com/ethindp/prism/tree/v0.18.4
+The Windows bundle includes Prism/NOTICE and Prism/LICENSES in Contents/Resources.
+
 JUCE 8.0.18-security
 Copyright (c) Raw Material Software Limited
 https://juce.com/

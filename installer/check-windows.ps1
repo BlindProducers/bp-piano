@@ -20,5 +20,9 @@ Remove-Item $copy
 Install-Selection 'vst3'
 if (Test-Path $copy) { throw 'VST3 only installed factory presets' }
 if (!(Test-Path "$bundle\Contents\Resources\NOTICE.txt")) { throw 'Missing notices' }
+$reader = Get-Item "$bundle\Contents\x86_64-win\BP-Piano-Prism.dll" -ErrorAction Stop
+if ((Get-FileHash $reader).Hash -ne (Get-FileHash 'build/_deps/bp_prism-src/dynamic/release/bin/prism.dll').Hash) {
+    throw 'Prism DLL mismatch'
+}
 & build/bin/Release/validator.exe $bundle
 if ($LASTEXITCODE) { throw 'VST3 validation failed' }

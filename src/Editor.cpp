@@ -114,7 +114,8 @@ class Editor final : public Group, private Timer {
     Controller &controller;
     Parameters &params;
     Theme theme;
-    Browser browser;
+    Announcer announce;
+    Browser browser{announce};
     unsigned restored = 0;
     Group strip, page[numPages];
     Tab tabs[numPages];
@@ -156,7 +157,7 @@ class Editor final : public Group, private Timer {
             button->onClick = [this, i, button] { edit(i, button->getToggleState(), true); };
             r.reduce(8, 5);
         } else {
-            auto *f = new Fader(i);
+            auto *f = new Fader(i, announce);
             row.reset(f);
             f->write = [this, i](double value) { edit(i, value, false); };
             f->gesture = [this, i](bool begin) {

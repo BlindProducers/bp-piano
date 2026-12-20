@@ -80,9 +80,7 @@ class Browser final : public Component {
     File selected;
     String error;
 
-    static void announce(const String &message) {
-        AccessibilityHandler::postAnnouncement(message, AccessibilityHandler::AnnouncementPriority::high);
-    }
+    Announcer &announce;
     void report(String message = {}) {
         error = message;
         repaint();
@@ -234,7 +232,7 @@ class Browser final : public Component {
                     if (result.failed())
                         safe->report(result.getErrorMessage());
                     else
-                        announce("Preset exported");
+                        safe->announce("Preset exported");
                 }
             });
     }
@@ -296,6 +294,7 @@ class Browser final : public Component {
     }
 
   public:
+    explicit Browser(Announcer &a) : announce(a) {}
     std::function<void()> changed;
     std::function<Sound()> capture;
     std::function<void(const Sound &)> apply;

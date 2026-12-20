@@ -1,4 +1,5 @@
 #pragma once
+#include "Announcer.h"
 #include "Piano.h"
 #include "Popup.h"
 #include "Theme.h"
@@ -31,6 +32,7 @@ class Entry final : public TextEditor {
 };
 
 class Fader final : public Component {
+    Announcer &announce;
     int id;
     const Spec &spec;
     double value;
@@ -167,7 +169,7 @@ class Fader final : public Component {
   public:
     std::function<void(double)> write;
     std::function<void(bool)> gesture;
-    explicit Fader(int control) : id(control), spec(controls[id]), value(spec.initial) {
+    Fader(int control, Announcer &a) : announce(a), id(control), spec(controls[id]), value(spec.initial) {
         setWantsKeyboardFocus(true);
         entry.setTitle(text(spec.name));
         entry.setFont(Font(FontOptions(14.f)));
@@ -187,10 +189,9 @@ class Fader final : public Component {
             return true;
         if (accept && !parse(entry.getText()) && focus) {
             entry.selectAll();
-            AccessibilityHandler::postAnnouncement(id == ReverseLength ? "Invalid length"
-                                                   : id == TapeSpeed   ? "Invalid tape speed"
-                                                                       : "Invalid number",
-                                                   AccessibilityHandler::AnnouncementPriority::high);
+            announce(id == ReverseLength ? "Invalid length"
+                     : id == TapeSpeed   ? "Invalid tape speed"
+                                         : "Invalid number");
             return false;
         }
         entry.setVisible(false);
