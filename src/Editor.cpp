@@ -1,9 +1,27 @@
 #include "Browser.h"
 #include "Editor.h"
+#if !BP_AU
 #include "pluginterfaces/base/keycodes.h"
+#endif
 
 namespace bppiano::ui {
+#if BP_AU
+struct Controller {
+    AudioProcessor &host;
+    Parameters &params;
+    void beginEdit(int i) { host.getParameters()[i]->beginChangeGesture(); }
+    void setParamNormalized(int i, float value) { params.update(i, value); }
+    void performEdit(int i, float value) {
+        host.getParameters()[i]->sendValueChangedMessageToListeners(value);
+    }
+    void endEdit(int i) { host.getParameters()[i]->endChangeGesture(); }
+    void setDirty(bool) {
+        host.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+    }
+};
+#else
 using Controller = Steinberg::Vst::SingleComponentEffect;
+#endif
 constexpr int W = 1032, H = 648, numPages = std::size(pages);
 struct Layout {
     int x, y, w, h, columns;
@@ -310,7 +328,9 @@ class Editor final : public Group, private Timer {
             // Publish both words before host callbacks can delay the rest of the gesture.
             for (int i = 0; i < 2; ++i)
                 params.pending[i].fetch_or(changed[i]);
+#if !BP_AU
             auto grouped = controller.startGroupEdit() == Steinberg::kResultOk;
+#endif
             for (int i = 0; i < Count; ++i) {
                 if (!(changed[i / 64] & bit(i)))
                     continue;
@@ -318,8 +338,10 @@ class Editor final : public Group, private Timer {
                 controller.performEdit(i, sound[i]);
                 controller.endEdit(i);
             }
+#if !BP_AU
             if (grouped)
                 controller.finishGroupEdit();
+#endif
             sync();
         };
         browser.changed = [this] { navigate(); };
@@ -380,6 +402,23 @@ class Editor final : public Group, private Timer {
         return keyPressed(key);
     }
 };
+#if BP_AU
+class UnitView final : public AudioProcessorEditor {
+    Controller controller;
+    Editor editor;
+
+  public:
+    UnitView(AudioProcessor &host, Parameters &params)
+        : AudioProcessorEditor(host), controller{host, params}, editor(controller, params) {
+        setSize(W, H);
+        addAndMakeVisible(editor);
+    }
+};
+} // namespace bppiano::ui
+juce::AudioProcessorEditor *bppiano::createEditor(juce::AudioProcessor &host, Parameters &params) {
+    return new ui::UnitView(host, params);
+}
+#else
 using namespace Steinberg;
 class PianoView final : public Vst::EditorView {
     Parameters &params;
@@ -479,3 +518,4 @@ class PianoView final : public Vst::EditorView {
 Steinberg::IPlugView *bppiano::createEditor(Steinberg::Vst::SingleComponentEffect &ctrl, Parameters &p) {
     return new ui::PianoView(ctrl, p);
 }
+#endif

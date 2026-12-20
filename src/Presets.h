@@ -1,6 +1,5 @@
 #pragma once
 #include "Piano.h"
-#include "FactoryData.h"
 #include <juce_core/juce_core.h>
 #include <bitset>
 #include <cmath>
@@ -115,15 +114,6 @@ struct Library {
     Result install() const {
         if (user.createDirectory().failed() || factory.createDirectory().failed())
             return Result::fail("Cannot create preset library");
-        for (int i = 0; i < FactoryData::namedResourceListSize; ++i) {
-            auto file = factory.getChildFile(FactoryData::originalFilenames[i]);
-            if (file.existsAsFile())
-                continue;
-            int size = 0;
-            auto *data = FactoryData::getNamedResource(FactoryData::namedResourceList[i], size);
-            if (!data || (create(file, {data, size_t(size)}).failed() && !file.existsAsFile()))
-                return Result::fail("Cannot install factory presets");
-        }
         return Result::ok();
     }
     void scan() {

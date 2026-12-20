@@ -1,18 +1,21 @@
-# BP Piano 1.0.0
+# BP Piano
 
-BP Piano by Blind Producers is an 88-key stereo piano for VST3 hosts on Apple silicon. It runs on macOS 13 or later and supports 96 simultaneous voices. The plug-in synthesizes the strings, hammer attacks, key returns and pedals in real time. It contains no recorded audio.
+BP Piano by Blind Producers is an 88-key stereo piano with 96 voices. It synthesizes the strings, hammer attacks, key returns and pedals in real time. It contains no recorded audio.
 
 ## Install
 
-[Download BP Piano 1.0.0 for Apple silicon](https://github.com/BlindProducers/bp-piano/releases/download/v1.0.0/BP-Piano-1.0.0-macOS-arm64.zip) and unzip it. The plug-in is locally signed and has not been notarized.
+[Download the latest release](https://github.com/BlindProducers/bp-piano/releases/latest). Choose the components you want in the installer.
 
-If a project uses the earlier 16-control BP Piano, keep a copy of that plug-in before installing this version. Both builds use the filename `BP Piano.vst3` and report version 1.0.0, but hosts identify them as different instruments.
+| Platform | Installer | Components |
+| --- | --- | --- |
+| macOS 13 or later, Apple silicon | PKG | VST3, Audio Unit, factory presets |
+| Windows 10 or later, x64 | EXE | VST3, factory presets |
 
-1. Copy **BP Piano.vst3** into **Library → Audio → Plug-Ins → VST3** in your home folder. To open Library in Finder, hold Option while opening the Go menu.
-2. Open your DAW or rescan for new VST3 plug-ins.
-3. Insert **BP Piano** by **Blind Producers** on an instrument track and send it MIDI notes.
+Both installers are unsigned. The Mac plug-ins are locally signed and have not been notarized.
 
-Keep BP Piano Pure installed for projects that use it.
+On Mac, the installer puts the plug-ins in **Library → Audio → Plug-Ins → VST3** and **Components** in your home folder. On Windows, it installs the VST3 in `%LOCALAPPDATA%\Programs\Common\VST3`. Add that folder to your host’s scan paths if needed.
+
+Open your DAW or rescan plug-ins, then insert **BP Piano** by **Blind Producers** on an instrument track.
 
 ## Keyboard and VoiceOver
 
@@ -70,7 +73,7 @@ For Reverse length, enter 1 bar, 2 beats, 1 beat, 1/8 or 1/16. For numeric slide
 
 The preset browser comes first in the window and in VoiceOver. Its controls are **Preset menu**, **Previous**, the current preset name, **Next**, **Favorite**, **Search**, **Library** and **Presets**.
 
-BP Piano keeps its library in **Documents → BLIND PRODUCERS PLUGINS → BP Piano**. The 12 included sounds go directly in **Factory**. Saved and imported presets go directly in **User**. Opening the editor restores missing factory files and preserves existing files.
+BP Piano keeps its library in **Documents → BLIND PRODUCERS PLUGINS → BP Piano**. The 12 included sounds go directly in **Factory**. Saved and imported presets go directly in **User**. To restore missing sounds, run the installer again and select **Factory presets**.
 
 | Model | Factory presets |
 | --- | --- |
@@ -270,10 +273,22 @@ Use Xcode command line tools, CMake 3.25 or newer and Ninja on an Apple silicon 
 ```sh
 git submodule update --init JUCE
 cmake -S . -B build-bp -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-bp --target BPPiano
+cmake --build build-bp --target BPPiano BPPianoAU_AU
+installer/macos.sh
 ```
 
-The build produces a locally signed `build-bp/VST3/Release/BP Piano.vst3`. JUCE 8.0.18-security supplies the shared editor, denormal handling and binary embedding for `data/Modes.bin`. The Steinberg VST3 wrapper merges note events and automation points at their sample offsets. CMake fetches SDK 3.8.0 build 66 unless you set `VST3_SDK` to an existing SDK directory.
+The Mac installer in `dist` contains `build-bp/VST3/Release/BP Piano.vst3`, `build-bp/BPPianoAU_artefacts/Release/AU/BP Piano.component` and the files from `presets`.
+
+On Windows, use Visual Studio 2022 with the C++ desktop tools, CMake and Inno Setup 6.3 or later. Run these commands in PowerShell.
+
+```powershell
+git submodule update --init JUCE
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBP_VERSION=1.0.1
+cmake --build build --config Release --target BPPiano
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.1 installer\windows.iss
+```
+
+JUCE 8.0.18-security supplies the shared editor, denormal handling and binary embedding for `data/Modes.bin`. The Steinberg VST3 wrapper merges note events and automation points at their sample offsets. CMake fetches SDK 3.8.0 build 66 unless you set `VST3_SDK` to an existing SDK directory.
 
 ### Preset files
 
@@ -281,10 +296,11 @@ Version 1 starts with the line `BP Piano 1`. Each subsequent line contains a dec
 
 ### Verify the build
 
-The Python checks need NumPy and SoundFile. The host renders offline. The editor test checks the macOS accessibility tree and keyboard focus in a hidden window. Spoken VoiceOver output needs a separate listening test.
+Install the factory presets before running the Mac editor test. The Python checks need NumPy and SoundFile. The host renders offline. The editor test checks the macOS accessibility tree and keyboard focus in a hidden window. Spoken VoiceOver output needs a separate listening test.
 
 ```sh
-cmake --build build-bp --target validator host render editor_test
+cmake --build build-bp --target validator host render editor_test unit_test
+build-bp/unit_test "$PWD/build-bp/BPPianoAU_artefacts/Release/AU/BP Piano.component"
 plugin="$PWD/build-bp/VST3/Release/BP Piano.vst3"
 build-bp/bin/Release/validator "$plugin"
 mkdir -p build-bp/screens
@@ -295,4 +311,10 @@ python3 tests/check.py "$plugin"
 
 The editor test uses the local library and removes its temporary user preset after a successful run. It captures the five pages and the project state for each factory preset. The bank check compares those states with the source files and renders the same MIDI passage through each sound.
 
-For a direct comparison, set `reference` to the BP Piano Pure 1.8.2 VST3 bundle and run `python3 tests/parity.py "$reference" "$plugin"`. The first CPU figure is the reference. Each figure is the median of five runs and measures processing thread time as a percentage of rendered duration.
+For a direct comparison, set `reference` to the BP Piano 1.0.0 VST3 bundle and run `python3 tests/parity.py "$reference" "$plugin"`. The first CPU figure is the reference. Each figure is the median of five runs and measures processing thread time as a percentage of rendered duration.
+
+### Automatic releases
+
+Each push to `main` starts the [release workflow](.github/workflows/release.yml). It builds both installers on clean runners, tests component selection and validates the installed plug-ins. The Mac job checks keyboard navigation, accessibility and offline renders of the factory presets. It tests the installed Audio Unit directly and runs Apple’s validator when the system lists the instrument.
+
+After both jobs pass, GitHub publishes a regular release with the PKG and EXE. The notes list commit subjects from the push. The first commit on the main line was 1.0.0. Each subsequent first-parent commit increments the patch number, rolling over to the next minor version after 99. A push with multiple commits produces one release at the newest version. Rerunning the workflow keeps the same version and leaves published releases intact.

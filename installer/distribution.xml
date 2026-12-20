@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>BP Piano @VERSION@</title>
+  <options customize="always" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <volume-check>
+    <allowed-os-versions><os-version min="13.0"/></allowed-os-versions>
+  </volume-check>
+  <choices-outline>
+    <line choice="vst3"/>
+    <line choice="au"/>
+    <line choice="factory"/>
+  </choices-outline>
+  <choice id="vst3" title="VST3"><pkg-ref id="com.blindproducers.bppiano.vst3"/></choice>
+  <choice id="au" title="Audio Unit"><pkg-ref id="com.blindproducers.bppiano.au"/></choice>
+  <choice id="factory" title="Factory presets"><pkg-ref id="com.blindproducers.bppiano.factory"/></choice>
+  <pkg-ref id="com.blindproducers.bppiano.vst3" version="@VERSION@">#vst3.pkg</pkg-ref>
+  <pkg-ref id="com.blindproducers.bppiano.au" version="@VERSION@">#au.pkg</pkg-ref>
+  <pkg-ref id="com.blindproducers.bppiano.factory" version="@VERSION@">#factory.pkg</pkg-ref>
+</installer-gui-script>

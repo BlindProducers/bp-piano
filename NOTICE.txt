@@ -33,9 +33,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-BP Piano uses the synthesis engine and model data from BP Piano Pure 1.8.2
-by Blind Producers. The pop-up controls adapt the accessible preset selector
-from Analog Pedal.
+The pop-up controls adapt the accessible preset selector from Analog Pedal.
 
 JUCE 8.0.18-security
 Copyright (c) Raw Material Software Limited

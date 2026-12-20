@@ -27,12 +27,6 @@ double normalizedValue(int id, double value) {
     }
     return value;
 }
-struct State {
-    uint32 version = 10;
-    float values[Sustain];
-    float additional[Count - Wow]{};
-    uint32 page = 0;
-};
 class Grand final : public SingleComponentEffect, public IMidiMapping {
     Piano piano;
     Parameters params;
@@ -49,20 +43,6 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
         params.update(i, v);
         auto &spec = controls[i];
         piano.set(i, spec.low + v * (spec.high - spec.low));
-    }
-    void applyState() {
-        for (int word = 0; word < 2; ++word) {
-            auto &pending = params.pending[word];
-            if (!pending.load(std::memory_order_relaxed))
-                continue;
-            auto mask = pending.exchange(0);
-            while (mask) {
-                int i = 64 * word + std::countr_zero(mask);
-                mask &= mask - 1;
-                const auto &s = controls[i];
-                piano.set(i, s.low + params.values[i].load() * (s.high - s.low));
-            }
-        }
     }
 
   public:
@@ -170,13 +150,13 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
             return kResultFalse;
         auto res = SingleComponentEffect::setupProcessing(s);
         if (res == kResultOk) {
-            applyState();
+            params.apply(piano);
             piano.setup(s.sampleRate);
         }
         return res;
     }
     tresult PLUGIN_API setActive(TBool) override {
-        applyState();
+        params.apply(piano);
         piano.reset();
         return kResultOk;
     }
@@ -190,12 +170,7 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
     }
     uint32 PLUGIN_API getTailSamples() override { return kInfiniteTail; }
     tresult PLUGIN_API getState(IBStream *stream) override {
-        State s;
-        s.page = params.selectedPage.load();
-        for (int i = 0; i < Sustain; ++i)
-            s.values[i] = params.values[i];
-        for (int i = Wow; i < Count; ++i)
-            s.additional[i - Wow] = params.values[i];
+        State s(params);
         int32 n = 0;
         return stream && stream->write(&s, sizeof s, &n) == kResultOk && n == sizeof s ? kResultOk
                                                                                        : kResultFalse;
@@ -229,12 +204,10 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
         }
         if (s.version >= 6 && (!read(&s.page, sizeof s.page) || s.page >= std::size(pages)))
             return kResultFalse;
-        auto invalid = [](float v) { return !std::isfinite(v) || v < 0 || v > 1; };
-        if (std::any_of(std::begin(s.values), std::end(s.values), invalid) ||
-            std::any_of(std::begin(s.additional), std::end(s.additional), invalid))
+        if (!s.valid())
             return kResultFalse;
         if (s.version == 8) {
-            // The fourth 1.8 model was Classic Upright.
+            // Map Classic Upright in state version 8 to Vintage Upright.
             int model = FromNormalized(s.additional[Model - Wow], 3);
             s.additional[Model - Wow] = model == 3 ? .5f : model * .5f;
         }
@@ -265,7 +238,7 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
     }
     tresult PLUGIN_API process(ProcessData &d) override {
         juce::ScopedNoDenormals noDenormals;
-        applyState();
+        params.apply(piano);
 
         // Merge timestamped pedal/parameter queues and note events without allocating.
         struct Curve {
@@ -359,5 +332,5 @@ class Grand final : public SingleComponentEffect, public IMidiMapping {
 } // namespace
 BEGIN_FACTORY_DEF("Blind Producers", "", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(uid), PClassInfo::kManyInstances, kVstAudioEffectClass, "BP Piano", 0,
-           "Instrument|Piano", "1.0.0", kVstVersionString, Grand::make)
+           "Instrument|Piano", BP_VERSION, kVstVersionString, Grand::make)
 END_FACTORY

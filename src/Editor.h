@@ -1,5 +1,12 @@
 #pragma once
+#if BP_AU
+#include <juce_audio_processors/juce_audio_processors.h>
+#else
 #include "public.sdk/source/vst/vstsinglecomponenteffect.h"
+#endif
+#include <bit>
+#include <algorithm>
+#include <cmath>
 #include "Piano.h"
 #include <atomic>
 #include <cstdint>
@@ -79,6 +86,44 @@ struct Parameters {
         if (values[i].exchange(v, std::memory_order_relaxed) != v)
             revision.fetch_add(1, std::memory_order_release);
     }
+    void apply(Piano &piano) {
+        for (int word = 0; word < 2; ++word) {
+            auto &maskWord = pending[word];
+            if (!maskWord.load(std::memory_order_relaxed))
+                continue;
+            auto mask = maskWord.exchange(0);
+            while (mask) {
+                int i = 64 * word + std::countr_zero(mask);
+                mask &= mask - 1;
+                const auto &s = controls[i];
+                piano.set(i, s.low + values[i].load() * (s.high - s.low));
+            }
+        }
+    }
 };
+struct State {
+    std::uint32_t version = 10;
+    float values[Sustain]{};
+    float additional[Count - Wow]{};
+    std::uint32_t page = 0;
+
+    State() = default;
+    explicit State(const Parameters &params) {
+        page = params.selectedPage.load();
+        for (int i = 0; i < Sustain; ++i)
+            values[i] = params.values[i];
+        for (int i = Wow; i < Count; ++i)
+            additional[i - Wow] = params.values[i];
+    }
+    bool valid() const {
+        auto invalid = [](float v) { return !std::isfinite(v) || v < 0 || v > 1; };
+        return std::none_of(std::begin(values), std::end(values), invalid) &&
+               std::none_of(std::begin(additional), std::end(additional), invalid);
+    }
+};
+#if BP_AU
+juce::AudioProcessorEditor *createEditor(juce::AudioProcessor &, Parameters &);
+#else
 Steinberg::IPlugView *createEditor(Steinberg::Vst::SingleComponentEffect &, Parameters &);
+#endif
 } // namespace bppiano

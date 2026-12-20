@@ -1,0 +1,104 @@
+name: Release BP Piano
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        run: |
+          # The first commit on main was 1.0.0. Reruns keep the same number.
+          patch=$(( $(git rev-list --first-parent --count HEAD) - 1 ))
+          echo "number=1.$((patch / 100)).$((patch % 100))" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DBP_VERSION=$env:VERSION"
+      - name: Build VST3 and validator
+        run: cmake --build build --config Release --target BPPiano validator --parallel 3
+      - name: Package
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" installer\windows.iss'
+      - name: Test installer choices and installed VST3
+        run: ./installer/check-windows.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install build and audio test dependencies
+        run: python3 -m pip install ninja numpy soundfile
+      - name: Build VST3, Audio Unit and offline tests
+        run: |
+          cmake -S . -B build-bp -G Ninja -DCMAKE_BUILD_TYPE=Release -DBP_VERSION="$VERSION"
+          cmake --build build-bp --target BPPiano BPPianoAU_AU validator editor_test unit_test host --parallel 3
+      - name: Package
+        run: installer/macos.sh
+      - name: Test installer, plug-ins, accessibility and presets
+        run: installer/check-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/*.pkg
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [version, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: bp-piano-publish
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish both installers with release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
+          BEFORE: ${{ github.event.before }}
+        run: installer/publish.sh
