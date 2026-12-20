@@ -1,0 +1,7 @@
+/build*/
+/dist/
+/previews/
+__pycache__/
+.DS_Store
+.ruff_cache/
+CLAUDE.local.md
