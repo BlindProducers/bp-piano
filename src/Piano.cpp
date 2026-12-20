@@ -183,6 +183,37 @@ struct Group {
     Vec x, y, a, b, l, m, r, s;
     float expiry;
 };
+// Match the single-group rounding on Apple silicon even when the compiler
+// schedules two rotations together.
+inline Vec rotateY(Vec a, Vec b, Vec x, Vec y) {
+#if defined(__clang__) && defined(__aarch64__) && !defined(BP_PORTABLE_VECTOR)
+    return __builtin_elementwise_fma(a, y, b * x);
+#else
+    return b * x + a * y;
+#endif
+}
+// Interleave two independent recurrences so the next multiply need not wait
+// for the previous one. Preserve the order of addition within each channel.
+template <class State, class Poles>
+inline void pairModes(State &g, State &h, const Poles &p, const Poles &q, int n, Vec *left, Vec *right) {
+    Vec x = g.x, y = g.y, u = h.x, v = h.y;
+    for (int i = 0; i < n; ++i) {
+        Vec l = left[i] + (g.l * x - g.m * y);
+        Vec r = right[i] + (g.r * x - g.s * y);
+        left[i] = l + (h.l * u - h.m * v);
+        right[i] = r + (h.r * u - h.s * v);
+        Vec next = p.a * x - p.b * y;
+        y = rotateY(p.a, p.b, x, y);
+        x = next;
+        next = q.a * u - q.b * v;
+        v = rotateY(q.a, q.b, u, v);
+        u = next;
+    }
+    g.x = x;
+    g.y = y;
+    h.x = u;
+    h.y = v;
+}
 struct Attack {
     struct State {
         Vec x, y, l, m, r, s;
@@ -190,21 +221,24 @@ struct Attack {
     State states[maxAttackModes / 4];
     const Key *source;
     Stereo frames[block + 1];
-    int generated;
+    int generated, knot;
+    float blend;
     void strike(const Key &key, int j, float t) {
         source = &key;
         generated = 0;
-        for (int i = 0; i < key.attackCount; i += 4) {
-            auto &g = states[i / 4];
-            g.x = key.arrivals[i / 4].x;
-            g.y = key.arrivals[i / 4].y;
-            for (int u = 0; u < 4; ++u) {
-                const auto &m = key.attacks[i + u];
-                g.l[u] = lerp(m.reL[j], m.reL[j + 1], t);
-                g.m[u] = lerp(m.imL[j], m.imL[j + 1], t);
-                g.r[u] = lerp(m.reR[j], m.reR[j + 1], t);
-                g.s[u] = lerp(m.imR[j], m.imR[j + 1], t);
-            }
+        knot = j;
+        blend = t;
+    }
+    // Prepare each group on its first audible block. Many voices in a dense
+    // run are stolen before their later hammer resonances arrive.
+    void start(State &g, const Arrival &p, const AttackMode *m) const {
+        g.x = p.x;
+        g.y = p.y;
+        for (int u = 0; u < 4; ++u) {
+            g.l[u] = lerp(m[u].reL[knot], m[u].reL[knot + 1], blend);
+            g.m[u] = lerp(m[u].imL[knot], m[u].imL[knot + 1], blend);
+            g.r[u] = lerp(m[u].reR[knot], m[u].reR[knot + 1], blend);
+            g.s[u] = lerp(m[u].imR[knot], m[u].imR[knot + 1], blend);
         }
     }
     // Advance only the resonances sounding in this slice of the strike.
@@ -215,13 +249,23 @@ struct Attack {
             if (p.first >= generated + block || p.end <= generated)
                 continue;
             auto &g = states[j];
+            if (p.first >= generated)
+                start(g, p, source->attacks + 4 * j);
+            if (p.full <= generated && p.end >= generated + block && j + 1 < source->attackCount / 4) {
+                const auto &q = source->arrivals[j + 1];
+                if (q.first < generated && q.full <= generated && q.end >= generated + block) {
+                    pairModes(g, states[j + 1], p, q, block, left, right);
+                    ++j;
+                    continue;
+                }
+            }
             Vec x = g.x, y = g.y;
             int first = std::max(p.first - generated, 0), end = std::min(p.end - generated, block);
             auto add = [&](int i, float envelope) {
                 left[i] += envelope * (g.l * x - g.m * y);
                 right[i] += envelope * (g.r * x - g.s * y);
                 Vec next = p.a * x - p.b * y;
-                y = p.b * x + p.a * y;
+                y = rotateY(p.a, p.b, x, y);
                 x = next;
             };
             int i = first;
@@ -234,7 +278,8 @@ struct Attack {
             g.x = x;
             g.y = y;
         }
-        frames[0] = frames[block];
+        if (generated)
+            frames[0] = frames[block];
         const float *window = bank().tail + generated;
         for (int i = 0; i < block; ++i) {
             float fade = window[i];
@@ -386,12 +431,17 @@ struct Voice {
             auto &g = modes[j];
             if (age > g.expiry)
                 continue;
+            if (j + 1 < groups && age <= modes[j + 1].expiry) {
+                auto &h = modes[++j];
+                pairModes(g, h, g, h, n, left, right);
+                continue;
+            }
             Vec x = g.x, y = g.y;
             for (int i = 0; i < n; ++i) {
                 left[i] += g.l * x - g.m * y;
                 right[i] += g.r * x - g.s * y;
                 Vec next = g.a * x - g.b * y;
-                y = g.b * x + g.a * y;
+                y = rotateY(g.a, g.b, x, y);
                 x = next;
             }
             g.x = x;
@@ -399,7 +449,8 @@ struct Voice {
         }
     }
     // Keeping voice synthesis out of the mixer loop saves CPU on Apple silicon.
-    [[clang::noinline]] void play(Stereo *dest, int n, float rate, const float *p, float contact) {
+    [[clang::noinline]] void play(Stereo *dest, int n, float rate, const float *p, float contact,
+                                  float filter, float estimateDecay) {
         Vec left[block] = {}, right[block] = {};
         integrate(n, left, right);
         float rateLoss = releaseRate * release * 100 / p[Damping];
@@ -407,7 +458,6 @@ struct Voice {
         float decay = contact > 0 ? std::exp(-rateLoss * contact / rate) : 1.f;
         float peak = 0;
         float dt = timeScale / rate;
-        float filter = 1 - std::exp(-float(tau) * 1250 / rate);
         for (int i = 0; i < n; ++i) {
             float l = sum(left[i]), r = sum(right[i]);
             if (position < attackLength) {
@@ -440,7 +490,7 @@ struct Voice {
             amp *= decay;
         }
         age += n / rate;
-        estimate = std::max(peak, estimate * std::exp(-12 * n / rate));
+        estimate = std::max(peak, estimate * estimateDecay);
         if (amp < .0000006f || age > stop || (age > .6f && estimate < .0000009f))
             active = false;
     }
@@ -904,6 +954,7 @@ struct Piano::Engine {
     }();
     float p[Count], rate = 48000, gain = 1, targetGain = 1, width = 1, wet = .2f, coupling = 1;
     Voice voices[96]{};
+    float releaseFilter, estimateDecay[block + 1];
     Strings strings[88]{};
     Mechanism noises[128]{};
     float pendingDamper[68]{};
@@ -1341,7 +1392,8 @@ struct Piano::Engine {
         if (active) {
             for (auto &w : voices)
                 if (w.active)
-                    w.play(src, n, rate, p, lifted[w.key - 21] || w.key >= 89 ? 0.f : contact);
+                    w.play(src, n, rate, p, lifted[w.key - 21] || w.key >= 89 ? 0.f : contact,
+                           releaseFilter, estimateDecay[n]);
             tail = int(5 * rate);
         }
         if (tail <= 0) {
@@ -1434,6 +1486,9 @@ Piano::Piano() : e(std::make_unique<Engine>()) {
 Piano::~Piano() = default;
 void Piano::setup(double rate) {
     e->rate = rate;
+    e->releaseFilter = 1 - std::exp(-float(tau) * 1250 / e->rate);
+    for (int n = 1; n <= block; ++n)
+        e->estimateDecay[n] = std::exp(-12 * n / e->rate);
     e->grand.body.prepare(rate, false);
     e->grand.lid.prepare(rate, false);
     e->uprightCase.body.prepare(rate, true);
